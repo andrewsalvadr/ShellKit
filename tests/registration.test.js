@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createShellKit } from "@shellkit/core";
+import { mockAI } from "@shellkit/testing";
 import { fields } from "@shellkit/contracts";
 import { knowledgeSearch, reporting } from "@shellkit/examples";
 import { manualClock } from "@shellkit/testing";
@@ -206,4 +207,116 @@ test("reusing a host manifest cannot rewrite another host's access rules or task
   assert.equal(task.status, "denied");
   await first.stop();
   await second.stop();
+});
+
+test("asynchronous schemas are refused before any handler can run", async (t) => {
+  const schema = { $async: true, type: "object" };
+  const tool = {
+    id: "demo.read",
+    name: "Read",
+    description: "Read demo data",
+    inputSchema: {},
+    requiredPermissions: ["demo.read"],
+    sideEffect: "read-only",
+    handler: () => "ran",
+  };
+
+  const base = { id: "demo", name: "Demo", version: "0.1.0" };
+  for (const parts of [
+    { tools: [{ ...tool, inputSchema: schema }] },
+    { tools: [{ ...tool, outputSchema: schema }] },
+    { events: [{ type: "demo.event", schema }] },
+    { configSchema: schema },
+  ]) {
+    const shell = createShellKit();
+    t.after(() => shell.stop());
+    // The SDK checks tools at registration. The plan checks the rest at startup.
+    await assert.rejects(
+      async () => {
+        shell.registerModule({ ...base, ...parts });
+        await shell.start();
+      },
+      { code: "INVALID_CONFIGURATION", message: /asynchronous schemas/ },
+    );
+  }
+});
+
+test("every accepted name also works at runtime", async (t) => {
+  const handler = () => "ran";
+  /** Create a host with one tool, agent and event under the given names. */
+  const build = (toolId, agentId, type) => {
+    const shell = createShellKit();
+    shell.registerModule({
+      id: "demo",
+      name: "Demo",
+      version: "0.1.0",
+      tools: [
+        {
+          id: toolId,
+          name: "Read",
+          description: "Read demo data",
+          inputSchema: {},
+          requiredPermissions: ["demo.read"],
+          sideEffect: "read-only",
+          handler,
+        },
+      ],
+      events: [{ type, schema: {} }],
+    });
+
+    shell.registerAdapter(mockAI());
+    shell.registerAgent({
+      id: agentId,
+      name: "Demo",
+      instructions: "Answer",
+      aiProvider: "mock-ai",
+      allowedTools: [toolId],
+      permissions: [],
+    });
+
+    return shell;
+  };
+
+  // The longest names must survive the permission prefix and execution records.
+  const longest = "a".repeat(121);
+  const longestTool = "a." + "b".repeat(126);
+  const shell = build(longestTool, longest, longest);
+  await shell.start();
+  t.after(() => shell.stop());
+  const principal = {
+    id: "user",
+    permissions: [
+      "tools.execute",
+      "demo.read",
+      "agents.invoke",
+      "agents." + longest,
+      "events.publish",
+      "events." + longest,
+    ],
+  };
+
+  const options = { principal };
+  for (const result of [
+    await shell.executeTool(longestTool, {}, options),
+    await shell.invokeAgent(longest, "Hi", options),
+    await shell.dispatch({ type: longest, data: {} }, options),
+  ])
+    assert.equal(result.status, "succeeded");
+
+  const invalid = { code: "INVALID_CONFIGURATION" };
+  for (const id of ["_demo.add", "-demo.add", longestTool + "b"])
+    assert.throws(() => build(id, "helper", "demo.event"), invalid);
+  // These two would equal the general permission and skip the specific one.
+  assert.throws(() => build("demo.read", "invoke", "demo.event"), {
+    ...invalid,
+    message: /The name invoke is reserved/,
+  });
+
+  assert.throws(() => build("demo.read", "helper", "publish"), {
+    ...invalid,
+    message: /The name publish is reserved/,
+  });
+
+  assert.throws(() => build("demo.read", longest + "a", "demo.event"), invalid);
+  assert.throws(() => build("demo.read", "helper", longest + "a"), invalid);
 });

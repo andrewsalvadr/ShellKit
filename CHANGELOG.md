@@ -9,9 +9,11 @@ These changes can affect a host written for an earlier commit.
 - createShellKit rejects unknown settings. Previously a misspelled policy was ignored. Remove any extra keys you pass today.
 - The HTTP adapter uses the new code PROVIDER_REJECTED for redirects and permanent 4xx refusals, which tools no longer retry. Unusable 2xx bodies are INVALID_OUTPUT and blocked private addresses are DESTINATION_DENIED. Update code that expected PROVIDER_ERROR.
 - Storage failures use the new code STORAGE_ERROR. Asynchronous, unreachable or corrupted storage fails at startup.
-- Agent history is separate for each interface. Older conversation keys stay unread. See [storage](docs/storage.md).
+- Agent history is separate for each interface and remembers the agent's access. Older conversation keys stay unread. See [storage](docs/storage.md).
 - After approval, a keyed call must include the exact approval ID.
 - The REST request limit counts failed logins and unknown routes. Invalid API settings fail at startup.
+- Names that could never work are refused at registration: tool IDs that start with a dash or underscore or exceed 128 characters, and agent IDs or event types over 121 characters. The agent ID invoke and the event type publish are reserved.
+- Schemas with $async are refused at startup.
 - Blank knowledge searches, malformed sources and citation links with embedded logins are rejected.
 - Error messages have new wording. Codes stay the same unless listed here.
 
@@ -47,6 +49,9 @@ These changes can affect a host written for an earlier commit.
 
 ### Fixed
 
+- An asynchronous schema let invalid data pass, because its promise looked like a passed check.
+- Removing a tool or knowledge collection from an agent now also clears its saved chats. Previously the model could still receive earlier answers.
+- An agent named invoke or an event named publish needed only the general permission.
 - Functions and other live objects in tool input or event data give INVALID_INPUT, and in tool output INVALID_OUTPUT. Previously callers received a raw JavaScript error.
 - Losing an execution record no longer turns finished work into a failure.
 - Events dispatched with an undefined ID get a new ID. Previously only the first was delivered.

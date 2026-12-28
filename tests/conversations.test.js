@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createShellKit } from "@shellkit/core";
 import { createApi } from "@shellkit/api";
-import { calculator } from "@shellkit/examples";
-import { mockAI } from "@shellkit/testing";
+import { calculator, knowledgeSearch } from "@shellkit/examples";
+import { memoryStorage, mockAI, mockKnowledge } from "@shellkit/testing";
 
 const agent = {
   id: "helper",
@@ -156,6 +156,60 @@ test("changed grants discard old turns even if original permissions return", asy
     ["restricted"],
     ["restored"],
   ]);
+});
+
+test("reduced agent access discards saved answers, even with unchanged permissions", async (t) => {
+  const full = {
+    ...agent,
+    allowedTools: ["calculator.add", "knowledge.search"],
+    knowledgeCollections: ["handbook", "salaries"],
+  };
+
+  /**
+   * Restart with a changed agent on the same storage and ask again.
+   * @param {object} changes - Agent settings that differ after the restart.
+   * @returns {Promise<string[]>} Messages the model receives.
+   */
+  async function askAfterRestart(changes) {
+    const storage = memoryStorage();
+    let messages = [];
+    for (const profile of [full, { ...full, ...changes }]) {
+      const shell = createShellKit({ storage });
+      shell.registerModule(calculator);
+      shell.registerTool(knowledgeSearch);
+      shell.registerAdapter(mockKnowledge([]));
+      shell.registerAgent(profile);
+      shell.registerAdapter(
+        mockAI((prompt) => {
+          messages = prompt.messages.map((item) => item.text);
+          return { type: "final", text: "private answer" };
+        }),
+      );
+
+      await shell.start();
+      t.after(() => shell.stop());
+      await shell.invokeAgent(agent.id, "question", options);
+    }
+
+    return messages;
+  }
+
+  const remembered = ["question", "private answer", "question"];
+  assert.deepEqual(await askAfterRestart({}), remembered);
+  assert.deepEqual(
+    await askAfterRestart({
+      allowedTools: [...full.allowedTools].reverse(),
+      knowledgeCollections: [...full.knowledgeCollections].reverse(),
+    }),
+    remembered,
+  );
+
+  for (const changes of [
+    { allowedTools: ["calculator.add"] },
+    { knowledgeCollections: ["handbook"] },
+    { knowledgeCollections: undefined },
+  ])
+    assert.deepEqual(await askAfterRestart(changes), ["question"]);
 });
 
 test("history is bounded in complete pairs and ignores failed provider turns", async (t) => {

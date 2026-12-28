@@ -14,6 +14,8 @@ The host asserts `{id,permissions}`. Authenticate users, scheduled services and 
 | History                   | executions.read across this instance                                                                   |
 | List or resolve approvals | approvals.resolve across this instance                                                                 |
 
+Agent IDs and event types can have up to 121 characters, so that the full permission stays valid. An agent cannot be named invoke and an event cannot be named publish, because their own permission would equal the general one.
+
 A caller without tools.execute receives the same denial for known and unknown tools. Agent invocation checks both grants before reporting an unknown profile. Grant registry.read only to clients that need to list registered components.
 
 To require a different principal for approval decisions, enable [independent review](approvals.md). The reviewer still needs approvals.resolve.

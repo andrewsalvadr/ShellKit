@@ -138,7 +138,12 @@ export function explain(subject, check) {
 // Regular expressions are precise but hard to read, so errors add an example.
 const patterns = {
   identifier: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
-  toolId: "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$",
+  // Tool IDs are also identifiers, so both patterns share a start and a length.
+  toolId: "^(?=.{1,128}$)[a-zA-Z0-9][a-zA-Z0-9_-]*(\\.[a-zA-Z0-9_-]+)+$",
+  // "agents." or "events." plus the name must be a valid permission, and must
+  // differ from the general permission agents.invoke or events.publish.
+  agentId: "^(?!invoke$)[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$",
+  eventType: "^(?!publish$)[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$",
   version: "^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$",
 };
 
@@ -146,7 +151,12 @@ const patterns = {
 const patternHints = {
   [patterns.identifier]:
     "use letters, digits, dots, dashes or underscores, such as order-42",
-  [patterns.toolId]: "use a dotted ID, such as math.double",
+  [patterns.toolId]:
+    "use a dotted ID, such as math.double, that starts with a letter or digit and has up to 128 characters",
+  [patterns.agentId]:
+    "use up to 121 letters, digits, dots, dashes or underscores, such as sales-helper. The name invoke is reserved",
+  [patterns.eventType]:
+    "use up to 121 letters, digits, dots, dashes or underscores, such as order.created. The name publish is reserved",
   [patterns.version]: "use three numbers, such as 0.1.0",
 };
 
@@ -170,7 +180,8 @@ function describe({ instancePath, message, params }) {
 
 /**
  * Prepare a reusable check from a JSON Schema. Preparing it once is faster
- * than doing it for every call.
+ * than doing it for every call. Schemas with $async are refused, because their
+ * result arrives later and a promise would look like a passed check.
  * @param {object} schema - JSON Schema written by a developer, never by a caller.
  * @returns {(value:unknown,code?:string)=>void} Function that throws if a value does not match.
  */
@@ -181,6 +192,12 @@ export function validator(schema) {
       ownProperties: true,
       addUsedSchema: false,
     }).compile(schema);
+
+    ensure(
+      !("$async" in check),
+      "INVALID_CONFIGURATION",
+      "asynchronous schemas are not supported. Remove $async",
+    );
 
     return (value, code = "INVALID_CONFIGURATION") =>
       ensure(check(value), code, check.errors?.map(describe).join(", "));
@@ -362,7 +379,11 @@ export const checks = {
         events: {
           type: "array",
           items: fields(
-            { type: identifier, schema: object, version: positive },
+            {
+              type: { ...identifier, pattern: patterns.eventType },
+              schema: object,
+              version: positive,
+            },
             ["type", "schema"],
           ),
         },
@@ -400,7 +421,7 @@ export const checks = {
   agent: validator(
     fields(
       {
-        id: identifier,
+        id: { ...identifier, pattern: patterns.agentId },
         name: label,
         instructions: label,
         aiProvider: identifier,

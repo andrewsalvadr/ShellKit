@@ -54,8 +54,8 @@ Without it, ShellKit prints one process warning per runtime with the code SHELLK
 
 ## Conversation records
 
-Conversation records store complete user and assistant pairs with the thread key and sorted effective grants. The runtime validates the shape and checks the thread key before using saved messages. A malformed or mismatched record raises INVALID_CONVERSATION. Investigate the provider mapping before retrying. The check detects accidental record swaps. Storage remains a trusted component.
+Conversation records store complete user and assistant pairs with the thread key and the access they were created with: effective grants, allowed tools and knowledge collections. The runtime validates the shape and checks the thread key before using saved messages. A malformed or mismatched record raises INVALID_CONVERSATION. Investigate the provider mapping before retrying. The check detects accidental record swaps. Storage remains a trusted component.
 
-The scoped format uses a new internal key prefix, chat-v2. Local in-memory users start fresh on restart. External stores with older chat keys should retire those records under their data retention policy. ShellKit leaves them unread because they do not identify the original interface. There is no automatic migration.
+The scoped format uses a new internal key prefix, chat-v3. Local in-memory users start fresh on restart. External stores with older chat keys should retire those records under their data retention policy. ShellKit leaves them unread because they do not record the original interface or the full access. There is no automatic migration.
 
 The per-profile maxHistoryTurns setting bounds pairs in each thread. It does not limit the total number of threads. The configuration.history setting controls execution records separately. Disabling conversation memory does not delete pre-existing records or control an external AI service's retention.

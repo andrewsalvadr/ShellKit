@@ -1,17 +1,10 @@
 // Remember chat messages for each user, agent and interface. Only complete turns are saved.
-import {
-  checks,
-  ensure,
-  fields,
-  identifier,
-  label,
-  validator,
-} from "@shellkit/contracts";
+import { checks, ensure, fields, label, validator } from "@shellkit/contracts";
 
 const validateHistory = validator(
   fields({
     thread: { type: "string" },
-    permissions: { type: "array", items: identifier, uniqueItems: true },
+    access: { type: "array", items: label, uniqueItems: true },
     turns: {
       type: "array",
       maxItems: 100,
@@ -34,12 +27,27 @@ function threadKey(agentId, scope) {
       : ["channel", scope.source];
 
   return JSON.stringify([
-    "chat-v2",
+    "chat-v3",
     origin,
     agentId,
     scope.principal.id,
     scope.conversationId,
   ]);
+}
+
+/**
+ * List everything that decides what an agent can see for this caller. Saved
+ * messages are reused only while this list stays the same.
+ * @param {import('@shellkit/contracts').Agent} agent - Agent that answers.
+ * @param {string[]} grants - Permissions that the caller and the agent share.
+ * @returns {string[]} Sorted list, so a different order changes nothing.
+ */
+function accessList(agent, grants) {
+  return [
+    ...grants.map((name) => "permission:" + name),
+    ...agent.allowedTools.map((name) => "tool:" + name),
+    ...(agent.knowledgeCollections ?? []).map((name) => "collection:" + name),
+  ].sort();
 }
 
 /**
@@ -51,24 +59,21 @@ export function conversations(storage) {
   const busy = new Set();
 
   /**
-   * Load earlier messages of a conversation. If the permissions changed since
-   * then, the old messages are deleted, because they may contain data the
-   * caller can no longer see.
+   * Load earlier messages of a conversation. If the access changed since then,
+   * the old messages are deleted, because they may contain data the caller can
+   * no longer see.
    * @param {string} key - Key of the conversation.
-   * @param {string[]} permissions - Permissions that apply now, in sorted order.
+   * @param {string[]} access - Access that applies now, from accessList.
    * @param {number} limit - Largest number of earlier turns to load.
    * @returns {{user:string,assistant:string}[]} Earlier questions and answers.
    */
-  function load(key, permissions, limit) {
+  function load(key, access, limit) {
     /** @type {any} */
     const record = storage.get(key);
     if (record === undefined) return [];
     validateHistory(record, "INVALID_CONVERSATION");
     ensure(record.thread === key, "INVALID_CONVERSATION");
-    if (
-      record.permissions.length !== permissions.length ||
-      permissions.some((grant, index) => grant !== record.permissions[index])
-    ) {
+    if (JSON.stringify(record.access) !== JSON.stringify(access)) {
       storage.delete(key);
       return [];
     }
@@ -100,8 +105,8 @@ export function conversations(storage) {
     ensure(!busy.has(key), "CONVERSATION_BUSY");
     busy.add(key);
     try {
-      const permissions = [...grants].sort();
-      const turns = load(key, permissions, limit);
+      const access = accessList(agent, grants);
+      const turns = load(key, access, limit);
       const messages = turns.flatMap(({ user, assistant }) => [
         { role: "user", text: user },
         { role: "assistant", text: assistant },
@@ -112,7 +117,7 @@ export function conversations(storage) {
         turns.push({ user: message, assistant: result.text });
         storage.set(key, {
           thread: key,
-          permissions,
+          access,
           turns: turns.slice(-limit),
         });
       }

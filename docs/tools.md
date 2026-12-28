@@ -24,7 +24,7 @@ const double = defineTool({
 
 | Setting             | Required | Meaning                                                                                           |
 | ------------------- | -------- | ------------------------------------------------------------------------------------------------- |
-| id                  | Yes      | A unique name with a dot, such as math.double                                                     |
+| id                  | Yes      | A unique name with a dot, such as math.double. Start with a letter or digit, up to 128 characters |
 | name, description   | Yes      | Text for people and models. A clear description helps a model choose correctly                    |
 | inputSchema         | Yes      | JSON Schema for the arguments. Values are never converted                                         |
 | requiredPermissions | Yes      | At least one permission                                                                           |
