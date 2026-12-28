@@ -8,11 +8,11 @@ export const contractVersion = "0.1.0";
  * @typedef {{dependencies:Record<string,any>,config:Record<string,any>}} Services
  * @typedef {Services & {principal:Principal,signal:AbortSignal,agentId?:string,collections:string[],correlationId:string,idempotencyKey?:string}} Context
  * @typedef {{status:'succeeded'|'awaiting_approval',executionId:string,correlationId:string,output?:any,approvalId?:string}} Result
- * @typedef {{executionId:string,correlationId:string,principalId:string,parentExecutionId?:string,eventId?:string,causationId?:string,approvalId?:string,kind:string,id:string,status:string,source:string,agentId?:string,moduleId?:string,startedAt:string,endedAt:string,durationMs:number,error?:string}} Execution
+ * @typedef {{executionId:string,correlationId:string,principalId:string,parentExecutionId?:string,eventId?:string,causationId?:string,approvalId?:string,attempts?:number,kind:string,id:string,status:string,source:string,agentId?:string,moduleId?:string,startedAt:string,endedAt:string,durationMs:number,error?:string}} Execution
  * @typedef {{id:string,executionId:string,principalId:string,tool:string,agentId?:string,arguments:unknown,createdAt:number,expiresAt:number,status:'pending'|'approved'|'rejected'|'expired'|'consumed',reviewerId?:string}} Approval
  * @typedef {{status:string,executionId:string,correlationId:string,eventId:string,outcomes?:{id:string,executionId:string,correlationId:string,status:string,approvalId?:string,error?:string}[]}} DispatchResult
  * @typedef {{id?:string,type:string,data:unknown,source?:string,version?:number,causationId?:string}} Event
- * @typedef {Context & {executeTool:(id:string,input:unknown)=>Promise<Result>,dispatch:(event:Event)=>Promise<DispatchResult>}} TaskContext
+ * @typedef {Context & {executeTool:(id:string,input:unknown,options?:{idempotencyKey?:string})=>Promise<Result>,dispatch:(event:Event)=>Promise<DispatchResult>}} TaskContext
  * @typedef {{id:string,name:string,description:string,inputSchema:object,outputSchema?:object,requiredPermissions:string[],sideEffect:'read-only'|'internal-write'|'external-communication'|'financial'|'destructive',approval?:boolean,requires?:Requirement[],timeoutMs?:number,retries?:number,idempotent?:boolean,handler:(input:any,context:Context)=>any}} Tool
  * @typedef {{id:string,type:string,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
  * @typedef {{id:string,intervalMs:number,principal:Principal,handler:(context:TaskContext)=>any}} Schedule
@@ -51,6 +51,7 @@ const publicCodes = new Set([
   "APPROVAL_INVALID",
   "APPROVAL_MISMATCH",
   "APPROVAL_NOT_FOUND",
+  "APPROVAL_REQUIRED",
   "CONVERSATION_BUSY",
   "DESTINATION_DENIED",
   "DUPLICATE_ACTION",

@@ -116,6 +116,13 @@ export function recorder(env) {
       startedAt: new Date(start).toISOString(),
       status: "running",
     };
+    let attempts = 0;
+    /** Count actual handler entries, including attempts that throw or time out. */
+    function recordAttempt() {
+      attempts++;
+      if (options.approvalId)
+        Object.assign(entry, { approvalId: options.approvalId });
+    }
     active.add(executionId);
     const run = Promise.resolve().then(async () => {
       try {
@@ -125,6 +132,7 @@ export function recorder(env) {
           executionId,
           correlationId,
           nested: true,
+          recordAttempt,
         });
         ensure(
           [
@@ -173,6 +181,7 @@ export function recorder(env) {
           };
         throw failure;
       } finally {
+        if (kind === "tool") Object.assign(entry, { attempts });
         active.delete(executionId);
         const end = now();
         Object.assign(entry, {

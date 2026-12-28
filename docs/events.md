@@ -52,3 +52,7 @@ Provide schedules with id, positive integer intervalMs up to 2147483647, princip
 The first tick is after one interval. Time zones and daylight saving do not change elapsed intervals. There is no calendar scheduling, replay of downtime or coordination across workers. Stop removes timers and drains work. Handlers must settle. Use manualClock from @shellkit/testing and await clock.advance(milliseconds) to simulate elapsed time.
 
 When a scheduled handler returns a pending tool call, the schedule and tool records both include the approvalId. A reviewer can look it up with listApprovals. Follow the [approval guide](approvals.md) before reissuing an operation. The next tick is a new run.
+
+## Keys for tools called from tasks
+
+An event handler or interval task can use `ctx.executeTool("demo.send", { order: 42 }, { idempotencyKey: "order-42" })`. The third argument accepts only the key. The runtime retains the original identity. Use a stable key for one intended operation and different keys for distinct operations. The event ID suppresses duplicate event delivery separately. If the tool pauses for review, a trusted host must reissue the exact action with the same identity, key and approval ID.

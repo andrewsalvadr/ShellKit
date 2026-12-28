@@ -42,6 +42,8 @@ Every route requires authentication. Each request uses a snapshot of its verifie
 
 The chat endpoint accepts conversationId and fixes conversationScope to `rest` on the server. Sending a scope in the body fails validation. A concurrent request to the same remembered thread returns 409. Omit conversationId for a stateless turn.
 
+For a keyed tool call, a matching repeated request while pending returns the same approvalId. After review, send that ID and the original key in the body alongside input. An omitted ID after approval produces HTTP 409 with APPROVAL_REQUIRED. An already claimed key produces HTTP 409 with DUPLICATE_ACTION. Check [review states](approvals.md) before retrying.
+
 ## JavaScript fetch
 
 ```js

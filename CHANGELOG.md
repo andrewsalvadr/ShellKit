@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keyed retries now reuse a pending review and require the exact approval ID after approval. Event handlers and schedules can pass tool idempotency keys.
+- Tool records include attempt counts. Retries recheck policy and reuse the original input and key within one deadline.
+
 - Separated agent history by interface and added maxHistoryTurns. Previous conversation keys stay unread. See [storage compatibility](docs/storage.md).
 - Validated stored message pairs and discarded prior turns when effective grants change.
 - Prevented tool execution when there is no remaining model iteration for its result.

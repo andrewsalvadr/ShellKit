@@ -22,4 +22,22 @@ With this setting the requester's principal ID cannot approve or reject the acti
 
 Use stable account IDs from your authentication system. Two IDs can belong to one person, so the application must verify any requirement for two distinct humans. Reviewers with approvals.resolve can still list all proposals on the instance.
 
-Requests and original arguments live in this instance until discarded. Review transitions use synchronous in-process checks. No cross-process lock, persistent queue or external completion guarantee exists.
+## What happens when a request is submitted twice?
+
+Run `node examples/retries.js`. The mock destination accepts a reminder and then loses its response. ShellKit retries once with the same key. The destination recognizes the key, so the outbox contains only one reminder. Look at [the example](../examples/retries.js) for both sides of this contract.
+
+When you supply idempotencyKey, ShellKit groups requests by caller ID, agent ID if present, tool ID and key. Repeated calls still go through permission, schema and policy checks. The following table applies to a single group.
+
+| Existing state                           | Result of another call                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Pending                                  | Identical input without approvalId returns the original pending ID. Each call gets its own execution record.    |
+| Pending or approved with different input | APPROVAL_MISMATCH. The original proposal stays unchanged.                                                       |
+| Approved                                 | Supply the exact approvalId to execute. Omitting it returns APPROVAL_REQUIRED.                                  |
+| Rejected or expired                      | APPROVAL_INVALID or APPROVAL_EXPIRED. A deliberate new request needs a fresh key and review.                    |
+| Execution started                        | DUPLICATE_ACTION, including after a timeout or failure. Check the destination before initiating another action. |
+
+Unkeyed requests create independent proposals. Each approval can authorize only one execution. If the tool declares idempotent true, a key is mandatory. When calling through an agent, one invocation key applies to every tool proposal, so two calls of the same tool in that turn share a key. Use separate invocations for separate keyed operations.
+
+The runtime writes the duplicate marker before consuming approval. If the write fails before storing the marker, the handler never starts and the approval can be retried. If the storage outcome is uncertain, inspect the marker and reconcile before proceeding.
+
+Review records and the index of review keys are local to this instance. Raw inputs are discarded on rejection, consumption or detection of expiration. Expiration is checked on access. Summaries and duplicate markers have no automatic eviction. There is no cross-process lock, persistent approval queue or external completion guarantee.

@@ -44,7 +44,12 @@ export function automation(env, execute) {
       signal: scope.signal ?? new AbortController().signal,
       correlationId: scope.correlationId,
       collections: [],
-      executeTool: (id, input) => execute(id, input, scope),
+      // Tasks may choose a duplicate key, never a different principal or approval.
+      executeTool: (id, input, options) =>
+        execute(id, input, {
+          ...scope,
+          idempotencyKey: options?.idempotencyKey,
+        }),
       dispatch: (event) =>
         dispatch({ ...event, causationId: scope.eventId }, scope),
     };

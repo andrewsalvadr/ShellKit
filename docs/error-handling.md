@@ -14,10 +14,15 @@ Catch ShellKitError and branch on code. Validation diagnostics are for trusted d
 | INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                  |
 | PROVIDER_ERROR                           | Test with a deterministic adapter, then inspect sanitized private diagnostics |
 | EXECUTION_TIMEOUT or EXECUTION_CANCELLED | Check the downstream receipt before retrying                                  |
+| APPROVAL_REQUIRED                        | The keyed proposal is approved. Resubmit with the matching approval ID.       |
 | APPROVAL_MISMATCH                        | Reissue exactly the reviewed operation                                        |
 | DUPLICATE_ACTION                         | Reconcile the original idempotency key                                        |
 
-Tool timeoutMs defaults to 10000. Only PROVIDER_ERROR retries, immediately, up to three extra attempts when retries is configured. Writes require explicit idempotent true to enable retries. That flag requires a caller idempotencyKey. Forward the key to the destination on every attempt. Supplied keys block subsequent attempts for the same actor, profile and tool, including failures. This is duplicate suppression, without response replay.
+## Retry policy
+
+Tool timeoutMs defaults to 10000. The policy check and all attempts share this deadline. ShellKit checks the host resource policy before each attempt. An expired deadline or revoked policy stops further attempts. Each attempt receives fresh copies of the original arguments, identity and module settings. The injected services remain shared. Only PROVIDER_ERROR retries, immediately, up to three extra attempts when retries is configured. Writes require explicit idempotent true to enable retries. That flag requires a caller idempotencyKey. Forward the key to the destination on every attempt. Supplied keys block subsequent attempts for the same actor, profile and tool, including failures. This is duplicate suppression, without response replay.
+
+Inspect the attempts field on a tool execution. A pending or denied request before handler entry has zero attempts. One initial call plus two retries has three. The record includes the approvalId when review was requested or consumed. Keys and argument contents are excluded from execution history. See [review and duplicate handling](approvals.md).
 
 Timers cannot interrupt synchronous JavaScript. Handlers, policies and providers must cooperate, abort I/O and settle. A local deadline cannot undo an external side effect.
 
