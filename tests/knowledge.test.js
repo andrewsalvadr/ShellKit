@@ -149,13 +149,16 @@ test("malformed mock documents fail at registration time", () => {
   });
 });
 
-test("provider exceptions are normalized without exposing diagnostics", async (t) => {
+test("provider exceptions stay in cause and out of messages and serialized errors", async (t) => {
+  const original = Error("private adapter details");
   const run = await host(t, () => {
-    throw Error("private adapter details");
+    throw original;
   });
-  await assert.rejects(run(), {
-    code: "PROVIDER_ERROR",
-    message: "PROVIDER_ERROR",
+  await assert.rejects(run(), (error) => {
+    assert.equal(error.code, "PROVIDER_ERROR");
+    assert.equal(error.cause, original);
+    assert.doesNotMatch(error.message + JSON.stringify(error), /private/);
+    return true;
   });
 });
 

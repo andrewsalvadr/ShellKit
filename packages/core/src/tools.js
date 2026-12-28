@@ -1,5 +1,5 @@
 // Direct, agent and task calls share authorization, approval, timeout and retry rules.
-import { checks, ensure, ShellKitError } from "@shellkit/contracts";
+import { checks, ensure, explain, ShellKitError } from "@shellkit/contracts";
 import { authorize, bounded, checkSignal } from "./execution.js";
 import { approvalQueue } from "./approvals.js";
 
@@ -21,7 +21,11 @@ async function checkPolicy(env, id, input, scope, signal) {
     input: structuredClone(input),
   });
   checkSignal(signal);
-  ensure(allowed === true, "PERMISSION_DENIED");
+  ensure(
+    allowed === true,
+    "PERMISSION_DENIED",
+    "the host policy did not return true for " + id,
+  );
 }
 
 /**
@@ -94,13 +98,24 @@ export function toolEngine(env) {
       { ...options, moduleId: tool?.owner?.id },
       async (scope) => {
         const { principal, agent, idempotencyKey, approvalId } = scope;
-        if (agent) ensure(agent.allowedTools.includes(id), "PERMISSION_DENIED");
-        authorize(principal, ["tools.execute"]);
-        ensure(tool, "TOOL_NOT_FOUND");
-        authorize(principal, tool.requiredPermissions);
+        if (agent)
+          ensure(
+            agent.allowedTools.includes(id),
+            "PERMISSION_DENIED",
+            "agent " + agent.id + " does not list " + id + " in allowedTools",
+          );
+        authorize(principal, ["tools.execute"], agent?.id);
+        ensure(
+          tool,
+          "TOOL_NOT_FOUND",
+          "no enabled module or registerTool call provides " + id,
+        );
+        authorize(principal, tool.requiredPermissions, agent?.id);
         tool.validate(args, "INVALID_INPUT");
         if (idempotencyKey !== undefined || tool.idempotent)
-          checks.id(idempotencyKey, "INVALID_INPUT");
+          explain("idempotencyKey", () =>
+            checks.id(idempotencyKey, "INVALID_INPUT"),
+          );
         if (approvalId !== undefined) checks.id(approvalId, "INVALID_INPUT");
         return bounded(scope.signal, tool.timeoutMs ?? 10000, (signal) =>
           run(tool, args, scope, signal),

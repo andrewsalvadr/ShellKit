@@ -22,6 +22,7 @@ export const contractVersion = "0.1.0";
  * @typedef {{type:'final',text:string}|{type:'tool',tool:string,input:unknown}} Proposal
  * @typedef {{sourceId:string,title:string,collection:string,text:string,score?:number,url?:string,metadata?:object}} Source
  * @typedef {{generate:(prompt:Prompt)=>Proposal|Promise<Proposal>}} AI
+ * @typedef {AI & {id:string,dispose?:()=>any}} AIProvider
  * @typedef {{collection:string,query:string,limit?:number}} KnowledgeQuery
  * @typedef {Pick<Context,"principal"|"agentId"|"collections"|"correlationId"|"signal">} KnowledgeContext
  * @typedef {{search:(input:KnowledgeQuery,context:Context)=>Source[]|Promise<Source[]>}} Knowledge
@@ -41,9 +42,10 @@ export class ShellKitError extends Error {
   /**
    * @param {string} code - Public category.
    * @param {string} [detail] - Local diagnostic.
+   * @param {{cause?:unknown}} [options] - Original error for trusted logs. It can contain private details.
    */
-  constructor(code, detail = code) {
-    super(detail);
+  constructor(code, detail = code, options) {
+    super(detail, options);
     this.code = code;
   }
 }
@@ -99,6 +101,46 @@ export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
   if (!valid) throw new ShellKitError(code, detail);
 }
 /**
+ * Name a block for an error message, even when its ID is missing.
+ * @param {string} kind - Readable block type.
+ * @param {any} block - Host input, possibly malformed.
+ * @returns {string} Name such as "module reporting".
+ */
+export function blockName(kind, block) {
+  return typeof block?.id === "string" ? kind + " " + block.id : kind;
+}
+/**
+ * Add the affected block to a validation message. Host mistakes are otherwise
+ * hard to find because a schema only knows the value it checked.
+ * @template T
+ * @param {string} subject - Block or field being checked.
+ * @param {()=>T} check - Validation that may throw.
+ * @returns {T} Result of the check.
+ */
+export function explain(subject, check) {
+  try {
+    return check();
+  } catch (error) {
+    if (!(error instanceof ShellKitError)) throw error;
+    const reason = error.message === error.code ? "is invalid" : error.message;
+    throw new ShellKitError(error.code, subject + ": " + reason);
+  }
+}
+
+// Regular expressions are precise but hard to read, so errors add an example.
+const patterns = {
+  identifier: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
+  toolId: "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$",
+  version: "^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$",
+};
+/** @type {Record<string,string>} */
+const patternHints = {
+  [patterns.identifier]:
+    "use letters, digits, dots, dashes or underscores, such as order-42",
+  [patterns.toolId]: "use a dotted ID, such as math.double",
+  [patterns.version]: "use three numbers, such as 0.1.0",
+};
+/**
  * Describe one mismatch for a developer. Ajv leaves out the unexpected key and
  * the accepted values, which are usually what the developer needs.
  * @param {import('ajv').ErrorObject} error - Validation failure.
@@ -108,6 +150,7 @@ function describe({ instancePath, message, params }) {
   const detail =
     params.additionalProperty ??
     params.propertyName ??
+    patternHints[params.pattern] ??
     params.allowedValues?.join(", ");
   return [instancePath, message, detail && "(" + detail + ")"]
     .filter(Boolean)
@@ -128,7 +171,10 @@ export function validator(schema) {
     return (value, code = "INVALID_CONFIGURATION") =>
       ensure(check(value), code, check.errors?.map(describe).join(", "));
   } catch (error) {
-    throw new ShellKitError("INVALID_CONFIGURATION", String(error));
+    throw new ShellKitError(
+      "INVALID_CONFIGURATION",
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 /**
@@ -142,7 +188,7 @@ export function fields(properties, required = Object.keys(properties)) {
 }
 export const identifier = {
   type: "string",
-  pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
+  pattern: patterns.identifier,
 };
 export const label = { type: "string", minLength: 1, maxLength: 16000 };
 // The query and result shapes are shared by the reference tool and fixture providers.
@@ -238,7 +284,7 @@ export const checks = {
   tool: validator(
     fields(
       {
-        id: { ...identifier, pattern: "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$" },
+        id: { ...identifier, pattern: patterns.toolId },
         name: label,
         description: label,
         inputSchema: object,
@@ -278,7 +324,7 @@ export const checks = {
         name: label,
         version: {
           type: "string",
-          pattern: "^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$",
+          pattern: patterns.version,
         },
         description: label,
         requires,

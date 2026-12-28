@@ -1,23 +1,5 @@
-// Turn validation failures into messages that name the block to fix.
-import { ensure, ShellKitError } from "@shellkit/contracts";
-
-/**
- * Add the affected block to a validation message. Host mistakes are otherwise
- * hard to find because a schema only knows the value it checked.
- * @template T
- * @param {string} subject - Block being checked, such as "module reporting".
- * @param {()=>T} check - Validation that may throw.
- * @returns {T} Result of the check.
- */
-export function explain(subject, check) {
-  try {
-    return check();
-  } catch (error) {
-    if (!(error instanceof ShellKitError)) throw error;
-    const reason = error.message === error.code ? "is invalid" : error.message;
-    throw new ShellKitError(error.code, subject + ": " + reason);
-  }
-}
+// Keep registration mistakes readable. Error text for single blocks comes from contracts.
+import { ensure } from "@shellkit/contracts";
 
 /**
  * Reserve a unique registry slot.
@@ -33,4 +15,52 @@ export function add(registry, id, value, kind) {
     kind + " " + id + " is already registered",
   );
   registry.set(id, value);
+}
+
+/**
+ * Reject misspelled host settings. Ignoring one could silently run the host
+ * without its policy or storage.
+ * @param {any} settings - Value passed to createShellKit.
+ */
+export function checkSettings(settings) {
+  const known = [
+    "configuration",
+    "storage",
+    "clock",
+    "policy",
+    "summarize",
+    "onHistoryError",
+  ];
+  ensure(
+    settings && typeof settings === "object",
+    "INVALID_CONFIGURATION",
+    "createShellKit settings must be an object",
+  );
+  for (const key of Object.keys(settings))
+    ensure(
+      known.includes(key),
+      "INVALID_CONFIGURATION",
+      "unknown createShellKit setting " +
+        key +
+        ". Use " +
+        known.join(", ") +
+        ". Module, agent and channel settings belong inside configuration",
+    );
+  const { storage, clock } = settings;
+  for (const [name, service, methods] of [
+    ["storage", storage, ["get", "set", "delete"]],
+    ["clock", clock, ["now", "every"]],
+  ])
+    for (const method of service ? methods : [])
+      ensure(
+        typeof service[method] === "function",
+        "INVALID_CONFIGURATION",
+        name + "." + method + " must be a function",
+      );
+  for (const name of ["policy", "summarize", "onHistoryError"])
+    ensure(
+      settings[name] === undefined || typeof settings[name] === "function",
+      "INVALID_CONFIGURATION",
+      name + " must be a function",
+    );
 }

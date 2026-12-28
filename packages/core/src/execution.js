@@ -11,12 +11,20 @@ import {
  * Check the host assertion and every grant.
  * @param {any} principal - Trusted identity.
  * @param {string[]} permissions - Required grants.
+ * @param {string} [agentId] - Profile that must hold the same grants.
  */
-export function authorize(principal, permissions) {
+export function authorize(principal, permissions, agentId) {
   checks.principal(principal, "PERMISSION_DENIED");
+  const missing = permissions.find((p) => !principal.permissions.includes(p));
   ensure(
-    permissions.every((p) => principal.permissions.includes(p)),
+    missing === undefined,
     "PERMISSION_DENIED",
+    agentId
+      ? "permission " +
+          missing +
+          " must be granted to both the caller and agent " +
+          agentId
+      : "the caller needs permission " + missing,
   );
 }
 
@@ -163,7 +171,11 @@ export function recorder(env) {
           ? cancellation(options.signal)
           : error instanceof ShellKitError && /^[A-Z_]{1,64}$/.test(error.code)
             ? error
-            : new ShellKitError("EXECUTION_FAILED");
+            : new ShellKitError(
+                "EXECUTION_FAILED",
+                kind + " " + id + " threw an error. See cause",
+                { cause: error },
+              );
         entry.status =
           {
             PERMISSION_DENIED: "denied",

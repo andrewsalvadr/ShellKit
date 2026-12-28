@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/testing",
+  "description": "Offline providers, storage and clock for testing ShellKit hosts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -1,6 +1,26 @@
 # Errors and execution records
 
-Catch ShellKitError and branch on code. The message explains the problem to a trusted developer. Startup messages name the block and the cause, for example `agent business allows calculator.add, but module calculator is disabled`. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
+Catch ShellKitError and branch on code. The message explains the problem to a trusted developer. Startup messages name the block and the cause, for example `agent business allows calculator.add, but module calculator is disabled`. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED, which REST clients see as INTERNAL_ERROR. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
+
+## Find the real cause
+
+Your own process can see more than a client can. Print the message first, then the cause.
+
+```js
+try {
+  await shell.executeTool("math.double", { value: 2 }, { principal });
+} catch (error) {
+  console.error(error.code, error.message, error.cause);
+}
+```
+
+- **PERMISSION_DENIED** names the missing permission. For an agent call it says that both the caller and the agent need it.
+- **EXECUTION_FAILED** means a handler threw an ordinary error. The original is in cause.
+- **PROVIDER_ERROR** means an AI provider, knowledge provider or HTTP request failed. A thrown error, such as a refused connection, is in cause. If an AI provider returned an unknown reply, the message describes it.
+
+The cause can contain private paths, hosts or customer data. Keep it in trusted logs. Event handlers and scheduled tasks have no caller to receive an error, so history shows only the code. Catch and log errors inside those handlers while you develop them.
+
+## Look up a code
 
 | Symptom                                                           | Check                                                                                            |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |

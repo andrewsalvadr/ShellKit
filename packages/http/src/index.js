@@ -3,7 +3,13 @@ import http from "node:http";
 import https from "node:https";
 import { lookup } from "node:dns";
 import ipaddr from "ipaddr.js";
-import { checks, ensure, validator, ShellKitError } from "@shellkit/contracts";
+import {
+  checks,
+  ensure,
+  explain,
+  validator,
+  ShellKitError,
+} from "@shellkit/contracts";
 
 /**
  * Block special networks including mapped IPv4 unless explicitly enabled.
@@ -81,6 +87,35 @@ async function readJSON(response, token) {
 }
 
 /**
+ * Check one fixed route.
+ * @param {string} name - Endpoint name used by callers.
+ * @param {any} route - Method, path and schema.
+ */
+function checkRoute(name, route) {
+  checks.id(name);
+  ensure(
+    ["GET", "POST"].includes(route?.method),
+    "INVALID_CONFIGURATION",
+    "method must be GET or POST",
+  );
+  // Tool IDs use dots within a segment. Never allow URL dot segments.
+  ensure(
+    typeof route.path === "string" &&
+      route.path.startsWith("/") &&
+      !route.path.includes("//") &&
+      route.path
+        .split("/")
+        .every(
+          (segment) =>
+            segment === "" ||
+            /^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$/.test(segment),
+        ),
+    "INVALID_CONFIGURATION",
+    "path must start with / and contain only plain segments, without a query",
+  );
+}
+
+/**
  * Configure fixed routes at boot. Only loopback fixtures may use plaintext.
  * @param {{baseURL:string,endpoints:Record<string,{path:string,method:'GET'|'POST',schema:object}>,token?:string,allowPrivate?:boolean,timeoutMs?:number}} settings - Server-only settings.
  * @returns {import('@shellkit/contracts').HTTP} Restricted JSON service.
@@ -92,46 +127,61 @@ export function httpService({
   allowPrivate = false,
   timeoutMs = 5000,
 }) {
-  ensure(URL.canParse(baseURL) && typeof allowPrivate === "boolean");
+  const invalid = "INVALID_CONFIGURATION";
+  ensure(
+    URL.canParse(baseURL),
+    invalid,
+    "baseURL must be a complete URL, such as https://api.example.com",
+  );
+  ensure(
+    typeof allowPrivate === "boolean",
+    invalid,
+    "allowPrivate must be true or false",
+  );
   // A blank environment variable must not become an unauthenticated client.
   ensure(
     token === undefined ||
       (typeof token === "string" && /^[\x21-\x7e]+$/.test(token)),
-    "INVALID_CONFIGURATION",
+    invalid,
     "token must be omitted or contain visible ASCII characters",
   );
-  ensure(endpoints && typeof endpoints === "object");
+  ensure(
+    endpoints && typeof endpoints === "object",
+    invalid,
+    "endpoints must map names to { method, path, schema }",
+  );
   const base = new URL(baseURL);
   const host = base.hostname.replace(/^\[|\]$/g, "");
   const local = allowPrivate && ["127.0.0.1", "::1"].includes(host);
-  ensure(base.protocol === "https:" || (local && base.protocol === "http:"));
   ensure(
-    !base.username &&
-      !base.password &&
-      base.href === base.origin + "/" &&
-      Number.isInteger(timeoutMs) &&
-      timeoutMs > 0 &&
-      timeoutMs <= 60000,
+    base.protocol === "https:" || (local && base.protocol === "http:"),
+    invalid,
+    "baseURL must use https. Plain http needs allowPrivate and the host 127.0.0.1 or [::1]",
   );
-  if (ipaddr.isValid(host)) ensure(allowPrivate || publicAddress(host));
+  // Do not print the URL here. It may contain the password being rejected.
+  ensure(
+    !base.username && !base.password && base.href === base.origin + "/",
+    invalid,
+    "baseURL must be an origin without a login, path or query. Put paths in endpoints",
+  );
+  ensure(
+    Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 60000,
+    invalid,
+    "timeoutMs must be a whole number from 1 to 60000",
+  );
+  if (ipaddr.isValid(host))
+    ensure(
+      allowPrivate || publicAddress(host),
+      invalid,
+      "baseURL uses a private address. Set allowPrivate only for a trusted server",
+    );
   const routes = new Map();
   for (const [name, route] of Object.entries(endpoints)) {
-    checks.id(name);
-    ensure(
-      ["GET", "POST"].includes(route.method) &&
-        // Tool IDs use dots within a segment. Never allow URL dot segments.
-        typeof route.path === "string" &&
-        route.path.startsWith("/") &&
-        !route.path.includes("//") &&
-        route.path
-          .split("/")
-          .every(
-            (segment) =>
-              segment === "" ||
-              /^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$/.test(segment),
-          ),
+    explain("endpoint " + name, () => checkRoute(name, route));
+    const check = explain("endpoint " + name + " schema", () =>
+      validator(route.schema),
     );
-    routes.set(name, { ...route, check: validator(route.schema) });
+    routes.set(name, { ...route, check });
   }
   return {
     /**
@@ -198,8 +248,12 @@ export function httpService({
         if (signal?.aborted) throw new ShellKitError("EXECUTION_CANCELLED");
         if (deadline.aborted) throw new ShellKitError("EXECUTION_TIMEOUT");
         if (error instanceof ShellKitError) throw error;
-        // Socket and DNS errors can contain private host names.
-        throw new ShellKitError("PROVIDER_ERROR");
+        // Socket and DNS errors can contain private host names, so only cause has them.
+        throw new ShellKitError(
+          "PROVIDER_ERROR",
+          "request to endpoint " + endpoint + " failed. See cause",
+          { cause: error },
+        );
       }
     },
   };

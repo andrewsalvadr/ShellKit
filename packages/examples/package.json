@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/examples",
+  "description": "Reference modules, agents and a console channel for ShellKit",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

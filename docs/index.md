@@ -1,5 +1,6 @@
 # Developer library
 
+- Run the [examples](../examples/README.md) in order. Each one shows a single idea.
 - Start with the [beginner guide](beginner-guide.md), [architecture](architecture.md) and [module matrix](module-matrix.md).
 - Build with [configuration](configuration.md), [modules and dependencies](modules.md), [tools](tools.md), [agents](agents.md), [knowledge](knowledge-and-rag.md) and [channels](channels.md).
 - Operate with [events and schedules](events.md), [permissions](permissions.md), [approvals](approvals.md), [storage](storage.md), [errors](error-handling.md) and [testing](testing.md).

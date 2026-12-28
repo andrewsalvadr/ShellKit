@@ -153,6 +153,8 @@ await shell.stop();
 
 Run `node examples/existing-business-api.js`. A temporary company server checks a random bearer token. A direct call and an agent retrieve the same recorded cents. See the [complete walkthrough](docs/integration-guides/custom-rest-api.md).
 
+To connect a model or a message inbox, start from `node examples/custom-ai-provider.js` or `node examples/custom-channel.js`. Both simulate the outside service locally.
+
 ## Knowledge base and RAG
 
 Retrieval-augmented generation gives the model reference passages. Use retrieval for a policy and a live tool for an order balance.
@@ -214,7 +216,7 @@ Start with `node examples/plug-and-play.js`. It builds four applications from th
 | Package             | Responsibility                                                             |
 | ------------------- | -------------------------------------------------------------------------- |
 | @shellkit/contracts | Shared JSDoc types, JSON Schema checks and errors                          |
-| @shellkit/sdk       | Checked module, tool and agent definitions                                 |
+| @shellkit/sdk       | Checked module, tool, agent and provider definitions                       |
 | @shellkit/core      | Lifecycle, access control and execution                                    |
 | @shellkit/api       | Optional authenticated REST transport                                      |
 | @shellkit/http      | Fixed-destination JSON client                                              |
@@ -232,7 +234,7 @@ Start with `node examples/plug-and-play.js`. It builds four applications from th
 
 ## Documentation
 
-[Beginner guide](docs/beginner-guide.md) · [Architecture](docs/architecture.md) · [Module matrix](docs/module-matrix.md) · [REST and clients](docs/api-reference.md) · [Maintainer walkthrough](docs/maintainer/code-walkthrough.md) · [All guides](docs/index.md)
+[Examples in order](examples/README.md) · [Beginner guide](docs/beginner-guide.md) · [Architecture](docs/architecture.md) · [Module matrix](docs/module-matrix.md) · [REST and clients](docs/api-reference.md) · [Maintainer walkthrough](docs/maintainer/code-walkthrough.md) · [All guides](docs/index.md)
 
 ## Security
 

@@ -11,7 +11,9 @@ shell.registerChannel(consoleChannel("customer", principal));
 
 ## Custom channel pattern
 
-Conceptual host fragment. transport verifies inbound requests, owns the reply destination and unsubscribes on shutdown. Never accept externalId from unverified JSON.
+Run `node examples/custom-channel.js` for a [complete offline version](../examples/custom-channel.js). It checks a signature, answers two known senders in separate threads and refuses a stranger.
+
+The following fragment is conceptual. transport verifies inbound requests, owns the reply destination and unsubscribes on shutdown. Never accept externalId from unverified JSON.
 
 ```js
 let unsubscribe;

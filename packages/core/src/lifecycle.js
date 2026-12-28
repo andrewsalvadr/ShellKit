@@ -38,7 +38,13 @@ export function lifecycle(env, registry, invoke, schedule) {
 
   /** Prevent registration after the first successful validation for setup. */
   function mutable() {
-    ensure(state === "created", "REGISTRATION_CLOSED");
+    ensure(
+      state === "created",
+      "REGISTRATION_CLOSED",
+      "the runtime is " +
+        state +
+        ". Register and validate blocks before start()",
+    );
   }
 
   /** Observe shutdown between hooks without tearing down resources in use. */
@@ -138,7 +144,13 @@ export function lifecycle(env, registry, invoke, schedule) {
       env.plan = registry.build();
       state = "initializing";
     } else {
-      ensure(activate && state === "initialized", "INVALID_STATE");
+      ensure(
+        activate && state === "initialized",
+        "INVALID_STATE",
+        "the runtime is " +
+          state +
+          ". Each runtime starts once, so create a new one",
+      );
       state = "starting";
     }
     // Publish the pending operation before extensions get control.

@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/http",
+  "description": "Fixed-destination JSON client for ShellKit adapters",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/core",
+  "description": "ShellKit runtime for registration, access control and execution",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

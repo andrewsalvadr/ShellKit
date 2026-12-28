@@ -1,5 +1,5 @@
 // A model proposes one action per iteration. Only the executor can authorize it.
-import { checks, ensure, ShellKitError } from "@shellkit/contracts";
+import { checks, ensure, explain, ShellKitError } from "@shellkit/contracts";
 import { conversations } from "./conversations.js";
 import { authorize, bounded, checkSignal } from "./execution.js";
 
@@ -28,23 +28,30 @@ function availableTools(tools, allowed, permissions) {
 /**
  * Copy both sides of the provider call so it cannot mutate the conversation
  * or earlier tool results. Only the cancellation signal is shared.
- * @param {import('@shellkit/contracts').AI} provider - Selected AI service.
+ * @param {import('@shellkit/contracts').Adapter} adapter - Selected AI provider.
  * @param {import('@shellkit/contracts').Prompt} prompt - Turn and prior results.
  * @returns {Promise<import('@shellkit/contracts').Proposal>} Validated decision.
  */
-async function propose(provider, { signal, ...data }) {
+async function propose({ id, service }, { signal, ...data }) {
   checkSignal(signal);
+  const provider = /** @type {import('@shellkit/contracts').AI} */ (service);
   let proposal;
   try {
     proposal = structuredClone(
       await provider.generate({ ...structuredClone(data), signal }),
     );
-  } catch {
+  } catch (cause) {
     checkSignal(signal);
-    throw new ShellKitError("PROVIDER_ERROR");
+    throw new ShellKitError(
+      "PROVIDER_ERROR",
+      "AI provider " + id + " failed. See cause",
+      { cause },
+    );
   }
   checkSignal(signal);
-  checks.proposal(proposal, "PROVIDER_ERROR");
+  explain("AI provider " + id + " reply", () =>
+    checks.proposal(proposal, "PROVIDER_ERROR"),
+  );
   return proposal;
 }
 
@@ -67,7 +74,11 @@ export function orchestration(env, execute) {
     const agent = env.plan.agents.get(id);
     return env.record("agent", id, { ...options, agent }, async (scope) => {
       authorize(scope.principal, ["agents.invoke", "agents." + id]);
-      ensure(agent, "AGENT_NOT_FOUND");
+      ensure(
+        agent,
+        "AGENT_NOT_FOUND",
+        "agent " + id + " is not registered or is switched off",
+      );
       checks.message(message, "INVALID_INPUT");
       const principal = {
         id: scope.principal.id,
@@ -87,7 +98,7 @@ export function orchestration(env, execute) {
             agent.allowedTools,
             principal.permissions,
           );
-          const provider = env.plan.adapters.get(agent.aiProvider).service;
+          const provider = env.plan.adapters.get(agent.aiProvider);
           const results = [];
           for (let iteration = 0; iteration < maxIterations; iteration++) {
             const hasToolBudget = results.length < maxToolCalls;

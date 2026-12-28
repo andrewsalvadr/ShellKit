@@ -9,12 +9,12 @@ Use `npm ci` from the repository root on the version in .nvmrc. Run `npm run ver
 | npm run check         | TypeScript checking JavaScript and examples                                        |
 | npm run types         | Declaration emission, workspace staging and strict TypeScript imports              |
 | npm test              | Node tests including Fastify injection, fake timers and loopback                   |
-| npm run smoke         | Runnable examples and local Markdown paths                                         |
+| npm run smoke         | Every example, including the REST server on a free port, and local Markdown paths  |
 | npm run test:packages | Temporary offline installation, JavaScript and TypeScript clients, live local HTTP |
 
 Use `node --test tests/agents.test.js` to isolate orchestration. For timer tests advance manualClock or Node mock timers. For new integrations use local fixtures and assert the upstream method, body and credentials without printing them.
 
-`tests/modularity.test.js` removes, switches off and replaces blocks. `tests/boundaries.test.js` fails if a package imports a higher layer, a private path or an undeclared dependency.
+`tests/developer-experience.test.js` makes common beginner mistakes and checks that each message names the fix. `tests/modularity.test.js` removes, switches off and replaces blocks. `tests/boundaries.test.js` fails if a package imports a higher layer, a private path or an undeclared dependency.
 
 ## Check the packages as a consumer
 

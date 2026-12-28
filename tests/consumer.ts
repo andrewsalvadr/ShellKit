@@ -2,7 +2,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createShellKit } from "@shellkit/core";
-import { defineTool, defineKnowledgeProvider } from "@shellkit/sdk";
+import {
+  defineAIProvider,
+  defineTool,
+  defineKnowledgeProvider,
+} from "@shellkit/sdk";
 import { fields, type Principal, type AI } from "@shellkit/contracts";
 import { calculator, knowledgeSearch } from "@shellkit/examples";
 import { mockAI } from "@shellkit/testing";
@@ -17,6 +21,15 @@ const principal: Principal = {
 };
 const service: AI = mockAI().service;
 shell.registerAdapter({ id: "local", capability: "ai.local", service });
+shell.registerAdapter(
+  defineAIProvider({
+    id: "echo",
+    generate: ({ messages }) => ({
+      type: "final",
+      text: messages.at(-1)?.text ?? "",
+    }),
+  }),
+);
 shell.registerModule(calculator);
 shell.registerTool(knowledgeSearch);
 shell.registerAdapter(

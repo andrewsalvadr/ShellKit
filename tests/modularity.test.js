@@ -247,7 +247,7 @@ test("configuration mistakes name the block, the cause and the accepted values",
   });
   assert.throws(() => shell.registerModule(undefined), {
     code: "INVALID_CONFIGURATION",
-    message: "module: is invalid",
+    message: "module: must be object",
   });
   shell.registerModule(greeter);
   assert.throws(() => shell.registerModule(greeter), {

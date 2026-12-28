@@ -20,12 +20,11 @@ export function guardStorage(storage) {
     try {
       result = /** @type {any} */ (storage)[method](...args);
     } catch (cause) {
-      const error = new ShellKitError(
+      throw new ShellKitError(
         "STORAGE_ERROR",
         "storage." + method + " failed",
+        { cause },
       );
-      error.cause = cause;
-      throw error;
     }
     if (typeof result?.then === "function") {
       // Its own rejection is irrelevant once the adapter itself is refused.

@@ -1,9 +1,10 @@
 // Composition root. Each host gets independent registries, state, timers and cleanup.
-import { checks, ensure } from "@shellkit/contracts";
+import { checks, ensure, explain } from "@shellkit/contracts";
 import { orchestration } from "./agents.js";
 import { automation } from "./events.js";
 import { lifecycle } from "./lifecycle.js";
 import { catalog } from "./catalog.js";
+import { checkSettings } from "./diagnostics.js";
 import { authorize, recorder } from "./execution.js";
 import { guardStorage, historyLog } from "./storage.js";
 import { toolEngine } from "./tools.js";
@@ -22,7 +23,11 @@ export { ShellKitError } from "@shellkit/contracts";
  * @returns {Options}
  */
 function caller(options) {
-  ensure(options?.principal, "PERMISSION_DENIED");
+  ensure(
+    options?.principal,
+    "PERMISSION_DENIED",
+    "pass the verified caller as { principal: { id, permissions } }",
+  );
   const {
     principal,
     signal,
@@ -32,7 +37,7 @@ function caller(options) {
     conversationScope,
     idempotencyKey,
   } = options;
-  checks.principal(principal, "PERMISSION_DENIED");
+  explain("principal", () => checks.principal(principal, "PERMISSION_DENIED"));
   return {
     principal: structuredClone(principal),
     signal,
@@ -50,29 +55,17 @@ function caller(options) {
  * @returns Runtime facade.
  */
 export function createShellKit(settings = {}) {
-  if (settings.storage)
-    ensure(
-      ["get", "set", "delete"].every(
-        (key) => typeof settings.storage?.[key] === "function",
-      ),
-    );
-  if (settings.clock)
-    ensure(
-      typeof settings.clock.now === "function" &&
-        typeof settings.clock.every === "function",
-    );
-  for (const callback of [
-    settings.policy,
-    settings.summarize,
-    settings.onHistoryError,
-  ])
-    ensure(callback === undefined || typeof callback === "function");
+  checkSettings(settings);
   const configuration = structuredClone(settings.configuration ?? {});
-  checks.configuration(configuration);
+  explain("configuration", () => checks.configuration(configuration));
   try {
     new Intl.DateTimeFormat("en", { timeZone: configuration.timezone });
   } catch {
-    ensure(false, "INVALID_CONFIGURATION", "Invalid timezone");
+    ensure(
+      false,
+      "INVALID_CONFIGURATION",
+      "configuration: unknown timezone. Use a name such as Europe/London",
+    );
   }
   const registry = catalog(configuration);
   const storage = guardStorage(settings.storage ?? new Map());
@@ -111,6 +104,16 @@ export function createShellKit(settings = {}) {
   function validate() {
     mutable();
     return [...registry.build().owners.keys()];
+  }
+  /** Explain an early or late call instead of reporting only a code. */
+  function ready() {
+    ensure(
+      env.running(),
+      "NOT_RUNNING",
+      "the runtime is " +
+        health().state +
+        ". It accepts work only after await shell.start() and before stop()",
+    );
   }
   return {
     validate,
@@ -199,7 +202,7 @@ export function createShellKit(settings = {}) {
      * @returns {Promise<import('@shellkit/contracts').Result>}
      */
     async executeTool(id, input, options) {
-      ensure(env.running(), "NOT_RUNNING");
+      ready();
       return tools.execute(id, input, caller(options));
     },
     /**
@@ -210,7 +213,7 @@ export function createShellKit(settings = {}) {
      * @returns {Promise<{status:string,executionId:string,correlationId:string,text?:string,approvalId?:string,toolCalls?:number}>}
      */
     async invokeAgent(id, message, options) {
-      ensure(env.running(), "NOT_RUNNING");
+      ready();
       return invoke(id, message, caller(options));
     },
     /**
@@ -220,6 +223,7 @@ export function createShellKit(settings = {}) {
      * @returns {Promise<import('@shellkit/contracts').DispatchResult>}
      */
     async dispatch(event, options) {
+      ready();
       const { principal, signal, correlationId } = caller(options);
       return events.dispatch(event, { principal, signal, correlationId });
     },

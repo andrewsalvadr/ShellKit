@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/sdk",
+  "description": "Checked definition helpers for ShellKit tools, modules, agents and providers",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

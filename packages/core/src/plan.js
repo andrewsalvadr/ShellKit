@@ -1,6 +1,6 @@
 // Connect the enabled blocks before running any plugin code. A failed check leaves no live hooks.
-import { ensure, validator } from "@shellkit/contracts";
-import { add, explain } from "./diagnostics.js";
+import { ensure, explain, validator } from "@shellkit/contracts";
+import { add } from "./diagnostics.js";
 import { serviceRegistry } from "./services.js";
 
 /**

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- createShellKit rejects unknown settings. Previously a misspelled policy was ignored. Remove any extra keys you pass today.
+- Added defineAIProvider.
+- Errors name the wrong field, the missing permission or the next step. EXECUTION_FAILED and PROVIDER_ERROR keep the original error in cause for trusted code. REST responses and history still contain only codes.
+- Added runnable custom AI provider and custom channel examples, and a guide to all examples.
+- npm run types removes old declarations first, so packed archives contain only current files. Every package has a description.
+
 - Agents and channels can be switched off in configuration, like modules.
 - Event handlers accept optional, so a listener stays inactive when the event's module is absent.
 - Added connections() to show which block supplies each need.

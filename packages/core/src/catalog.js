@@ -1,8 +1,8 @@
 // Collect the host's trusted blocks while registration is open. plan.js connects them.
-import { checks, ensure } from "@shellkit/contracts";
+import { blockName, checks, ensure, explain } from "@shellkit/contracts";
 import { defineTool, defineModule, defineAgent } from "@shellkit/sdk";
 import { copyModule, copyOperation } from "./definitions.js";
-import { add, explain } from "./diagnostics.js";
+import { add } from "./diagnostics.js";
 import { buildPlan } from "./plan.js";
 
 /**
@@ -18,23 +18,26 @@ export function catalog(configuration) {
     adapters = new Map();
 
   /**
-   * Validate a definition, copy it and reserve its ID.
-   * @param {Map} registry - Registry for this block type.
+   * Check a host object that has no SDK definition helper.
    * @param {string} kind - Readable block type.
    * @param {any} definition - Host input, possibly malformed.
-   * @param {(definition:any)=>any} prepare - Check and copy.
+   * @param {(definition:any)=>void} check - Rules for this block type.
    */
-  function register(registry, kind, definition, prepare) {
-    const { id } = definition ?? {};
-    const prepared = explain(
-      typeof id === "string" ? kind + " " + id : kind,
-      () => {
-        ensure(definition && typeof definition === "object");
-        checks.id(id);
-        return prepare(definition);
-      },
-    );
-    add(registry, id, prepared, kind);
+  function inspect(kind, definition, check) {
+    explain(blockName(kind, definition), () => {
+      ensure(
+        definition && typeof definition === "object",
+        "INVALID_CONFIGURATION",
+        "must be object",
+      );
+      explain("id", () => checks.id(definition.id));
+      check(definition);
+      ensure(
+        !definition.dispose || typeof definition.dispose === "function",
+        "INVALID_CONFIGURATION",
+        "dispose must be a function",
+      );
+    });
   }
 
   return {
@@ -46,65 +49,54 @@ export function catalog(configuration) {
      * @param {import('@shellkit/contracts').Module} module - Trusted definition.
      */
     registerModule(module) {
-      register(modules, "module", module, (item) =>
-        copyModule(defineModule(item)),
-      );
+      const copy = copyModule(defineModule(module));
+      add(modules, copy.id, copy, "module");
     },
     /**
      * Register a standalone operation.
      * @param {import('@shellkit/contracts').Tool} tool - Trusted definition.
      */
     registerTool(tool) {
-      register(tools, "tool", tool, (item) => copyOperation(defineTool(item)));
+      const copy = copyOperation(defineTool(tool));
+      add(tools, copy.id, copy, "tool");
     },
     /**
      * Snapshot access rules.
      * @param {import('@shellkit/contracts').Agent} agent - Profile.
      */
     registerAgent(agent) {
-      register(agents, "agent", agent, (item) =>
-        structuredClone(defineAgent(item)),
-      );
+      const copy = structuredClone(defineAgent(agent));
+      add(agents, copy.id, copy, "agent");
     },
     /**
      * Register one implementation per capability.
      * @param {import('@shellkit/contracts').Adapter} adapter - Provider binding.
      */
     registerAdapter(adapter) {
-      register(adapters, "adapter", adapter, (item) => {
-        checks.id(item.capability);
+      inspect("adapter", adapter, ({ capability, service }) => {
+        explain("capability", () => checks.id(capability));
         ensure(
-          item.service && typeof item.service === "object",
+          service && typeof service === "object",
           "INVALID_CONFIGURATION",
           "service must be an object",
         );
-        ensure(
-          !item.dispose || typeof item.dispose === "function",
-          "INVALID_CONFIGURATION",
-          "dispose must be a function",
-        );
-        return item;
       });
+      add(adapters, adapter.id, adapter, "adapter");
     },
     /**
      * Require an explicit identity resolver.
      * @param {import('@shellkit/contracts').Channel} channel - Transport.
      */
     registerChannel(channel) {
-      register(channels, "channel", channel, (item) => {
+      inspect("channel", channel, (item) => {
         for (const method of ["identify", "setup"])
           ensure(
             typeof item[method] === "function",
             "INVALID_CONFIGURATION",
             method + " must be a function",
           );
-        ensure(
-          !item.dispose || typeof item.dispose === "function",
-          "INVALID_CONFIGURATION",
-          "dispose must be a function",
-        );
-        return item;
       });
+      add(channels, channel.id, channel, "channel");
     },
   };
 }

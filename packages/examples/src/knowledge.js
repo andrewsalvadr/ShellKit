@@ -27,7 +27,11 @@ async function search(input, context) {
     rows = await dependencies["knowledge.search"].search({ ...input }, context);
   } catch (error) {
     if (error instanceof ShellKitError) throw error;
-    throw new ShellKitError("PROVIDER_ERROR");
+    throw new ShellKitError(
+      "PROVIDER_ERROR",
+      "knowledge provider failed. See cause",
+      { cause: error },
+    );
   }
   ensure(Array.isArray(rows) && rows.length <= limit, "INVALID_OUTPUT");
   let results;

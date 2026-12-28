@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/contracts",
+  "description": "Shared types, schema checks and errors for ShellKit extensions",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

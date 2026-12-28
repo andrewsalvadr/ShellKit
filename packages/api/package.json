@@ -6,6 +6,7 @@
     "node": ">=22.22.2 <23"
   },
   "name": "@shellkit/api",
+  "description": "Optional authenticated REST API for a ShellKit runtime",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -82,8 +82,21 @@ export function automation(env, execute) {
           "events." + envelope.type,
         ]);
         const definition = env.plan.events.get(envelope.type);
-        ensure(definition, "EVENT_NOT_FOUND");
-        ensure(definition.version === envelope.version, "INVALID_INPUT");
+        ensure(
+          definition,
+          "EVENT_NOT_FOUND",
+          "no enabled module declares event " + envelope.type,
+        );
+        ensure(
+          definition.version === envelope.version,
+          "INVALID_INPUT",
+          "event " +
+            envelope.type +
+            " uses version " +
+            definition.version +
+            ", not " +
+            envelope.version,
+        );
         definition.validate(envelope.data, "INVALID_INPUT");
         const depth = (scope.depth ?? 0) + 1;
         ensure(depth <= 8, "EVENT_DEPTH");
