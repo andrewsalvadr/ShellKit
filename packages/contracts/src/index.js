@@ -70,6 +70,7 @@ const publicCodes = new Set([
   "NOT_RUNNING",
   "PERMISSION_DENIED",
   "PROVIDER_ERROR",
+  "PROVIDER_REJECTED",
   "TOOL_LIMIT",
   "TOOL_NOT_FOUND",
 ]);

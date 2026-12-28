@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Events dispatched with an undefined ID now get a new ID. Previously only the first was delivered and the rest were reported as duplicates.
+- The REST request limit now counts failed logins and unknown routes. An invalid requestsPerMinute fails at startup. Malformed URLs return the standard error envelope and IDs of up to 128 characters are reachable.
+- Added PROVIDER_REJECTED. The HTTP adapter uses it for redirects and permanent 4xx refusals, which tools no longer retry. Unusable 2xx bodies are INVALID_OUTPUT and blocked private addresses are DESTINATION_DENIED. Update code that expected PROVIDER_ERROR for these cases.
+- The HTTP adapter returns null for an empty 2xx response and rejects blank tokens at configuration time.
+
 - Added defineKnowledgeProvider and a local example that filters documents by owner.
 - Bound search results to the originally authorized collection. Queries now accept an optional result limit. Blank searches, malformed sources and citation URLs with embedded logins are rejected.
 - Mock knowledge now snapshots and validates fixtures and returns at most 50 matches.

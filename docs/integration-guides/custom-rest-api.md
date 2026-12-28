@@ -52,5 +52,18 @@ This reference client supports a bare HTTPS origin, fixed simple paths, scalar G
 
 - The helper blocks non-public IP ranges by default, checks DNS results at socket lookup, accepts IPv4 DNS addresses and numeric public IPv6 literals, disables redirect following and limits responses to one MiB. Paths allow letters, digits, slash, underscore, hyphen and dots inside names such as calculator.add. Standalone dot segments and encoded paths are rejected. Local plaintext requires an explicit trusted loopback literal and allowPrivate. That flag also permits private HTTPS destinations. Never let a caller set it. Apply an egress firewall and review the [OWASP SSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
 - No headers are returned. Common secret fields are stripped and reflected bearer values rejected. This cannot identify every sensitive business field. Use a closed output schema and an explicit projection. Tests cover redirects, secret echoes and disallowed destinations.
-- Non-2xx responses and malformed JSON become PROVIDER_ERROR. Timeouts and cancellation have distinct codes. Reconcile ambiguous writes externally. No webhook is needed for this read. For inbound changes verify the sender before publishing an event.
+- Every failure has a code that tells you whether trying again can help. See the table below. Reconcile ambiguous writes externally. No webhook is needed for this read. For inbound changes verify the sender before publishing an event.
+- Supply a nonempty token or omit it for an API without authentication. A blank value fails at startup instead of sending requests without credentials.
 - Before going live, compare a known account and date to its existing dashboard, attempt an unauthorized account, simulate expired credentials and confirm history contains no payload. Exercise direct access first and add the agent only after it passes.
+
+## What each failure means
+
+| Company API behavior                                     | Code               | Retried by a tool with retries |
+| -------------------------------------------------------- | ------------------ | ------------------------------ |
+| Connection failure, 408, 425, 429 or any 5xx             | PROVIDER_ERROR     | Yes                            |
+| Redirect or any other 4xx                                | PROVIDER_REJECTED  | No                             |
+| 2xx with invalid JSON, a reflected token or over one MiB | INVALID_OUTPUT     | No                             |
+| Hostname resolves to a private address                   | DESTINATION_DENIED | No                             |
+| No complete answer before timeoutMs                      | EXECUTION_TIMEOUT  | No                             |
+
+A 2xx response with no body, such as 204, succeeds and returns null. Allow null in the outputSchema of a tool that calls such an endpoint. An invalid body on a 2xx response usually means the company already processed the request, so check its records before sending a write again.

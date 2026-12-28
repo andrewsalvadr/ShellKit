@@ -20,7 +20,7 @@ curl -H "Authorization: Bearer $SHELLKIT_TOKEN" -H 'Content-Type: application/js
   -d '{"input":{"a":2,"b":3}}' http://127.0.0.1:3030/api/v1/tools/calculator.add/execute
 ```
 
-Success returns `{correlationId,data}`. Check data.status even on HTTP 200. For events, inspect each entry in data.outcomes. With executions.read, use its executionId in GET /api/v1/executions/:executionId and follow parentExecutionId to the originating event. See [combined event statuses](events.md). Failure returns `{correlationId,error:{code}}`. Authentication failures use 401, access failures 403, invalid bodies 400, missing resources 404 and approval conflicts 409.
+Success returns `{correlationId,data}`. Check data.status even on HTTP 200. For events, inspect each entry in data.outcomes. With executions.read, use its executionId in GET /api/v1/executions/:executionId and follow parentExecutionId to the originating event. See [combined event statuses](events.md). Failure returns `{correlationId,error:{code}}`. Authentication failures use 401, access failures 403, invalid bodies and malformed URLs 400, missing resources 404, approval conflicts 409, exceeded request limits 429 and upstream provider failures 502.
 
 ## Routes under /api/v1
 
@@ -77,6 +77,6 @@ with urllib.request.urlopen(request, timeout=5) as response:
 
 ## Application integration
 
-Use [the server host](../examples/api.js) as the composition root. createApi requires authenticate(header) returning a principal or undefined. The development bearer map has no rotation or expiration. Replace it for deployment. Default CORS grants no cross-origin access. Pass exact trusted origins in origins. Requests are limited to 64 KiB and 60 per minute per IP by default. Configure requestsPerMinute for the application. Use explicit loopback binding, a trusted TLS edge and appropriate per-user limits. Calling app.close() also stops the attached runtime.
+Use [the server host](../examples/api.js) as the composition root. createApi requires authenticate(header) returning a principal or undefined. The development bearer map has no rotation or expiration. Replace it for deployment. Default CORS grants no cross-origin access. Pass exact trusted origins in origins. Request bodies are limited to 64 KiB. Each IP address can send 60 requests per minute by default. The limit is checked before authentication, so failed logins and unknown routes count too. Set requestsPerMinute to a positive integer to change it. Behind a reverse proxy every client currently appears as the proxy's address and shares one limit, so enforce per-client limits at the proxy. Use explicit loopback binding, a trusted TLS edge and appropriate per-user limits. Calling app.close() also stops the attached runtime.
 
 See [n8n HTTP Request](integration-guides/n8n.md) and [Next.js](channels.md). PHP and other clients use the same JSON and bearer contract. The events route is for authenticated publishers. Verify external webhook signatures and replay protection separately before dispatching a trusted event.

@@ -27,6 +27,8 @@ const codes = {
   TOOL_LIMIT: 422,
   ITERATION_LIMIT: 422,
   PROVIDER_ERROR: 502,
+  PROVIDER_REJECTED: 502,
+  DESTINATION_DENIED: 502,
   EXECUTION_TIMEOUT: 504,
   EXECUTION_CANCELLED: 408,
   NOT_RUNNING: 503,
@@ -44,6 +46,17 @@ export function bearer(identities) {
 }
 
 /**
+ * Send the same envelope for every failure, including URLs rejected by the router.
+ * @param {import('fastify').FastifyRequest} request - Supplies the correlation ID.
+ * @param {import('fastify').FastifyReply} reply - Open response.
+ * @param {number} status - HTTP status.
+ * @param {string} code - Public category.
+ */
+function fail(request, reply, status, code) {
+  reply.code(status).send({ correlationId: request.id, error: { code } });
+}
+
+/**
  * Build an authenticated API around a started runtime. Closing the server stops the runtime.
  * @param {ReturnType<import('@shellkit/core').createShellKit>} shell - Public facade.
  * @param {{authenticate:(header?:string)=>Principal|undefined|Promise<Principal|undefined>,origins?:string[],requestsPerMinute?:number}} settings - Explicit authentication and limits.
@@ -53,10 +66,21 @@ export async function createApi(
   { authenticate, origins = [], requestsPerMinute = 60 },
 ) {
   ensure(typeof authenticate === "function" && !origins.includes("*"));
+  // The plugin silently replaces an invalid limit with its own default of 1000.
+  ensure(
+    Number.isInteger(requestsPerMinute) && requestsPerMinute > 0,
+    "INVALID_CONFIGURATION",
+    "requestsPerMinute must be a positive integer",
+  );
   const app = Fastify({
     bodyLimit: 65536,
     requestIdHeader: false,
     genReqId: () => randomUUID(),
+    // Match the longest valid identifier. The router default is 100.
+    routerOptions: { maxParamLength: 128 },
+    // A malformed URL matches no route, so it never reaches setErrorHandler.
+    frameworkErrors: (_error, request, reply) =>
+      fail(request, reply, 400, "INVALID_INPUT"),
     ajv: {
       customOptions: {
         removeAdditional: false,
@@ -76,7 +100,14 @@ export async function createApi(
     },
   });
   await app.register(cors, { origin: origins.length ? origins : false });
-  await app.register(rateLimit, { max: requestsPerMinute, timeWindow: 60000 });
+  await app.register(rateLimit, {
+    global: false,
+    max: requestsPerMinute,
+    timeWindow: 60000,
+  });
+  // Count every request before authentication. Otherwise failed logins and
+  // unknown routes would never use up the limit.
+  app.addHook("onRequest", app.rateLimit());
   app.addHook("onClose", async () => shell.stop());
   app.addHook("onRequest", async (request) => {
     const principal = await authenticate(request.headers.authorization);
@@ -103,12 +134,10 @@ export async function createApi(
           415: "UNSUPPORTED_MEDIA",
           429: "RATE_LIMIT",
         }[status] ?? "INTERNAL_ERROR");
-    reply.code(status).send({ correlationId: request.id, error: { code } });
+    fail(request, reply, status, code);
   });
   app.setNotFoundHandler((request, reply) =>
-    reply
-      .code(404)
-      .send({ correlationId: request.id, error: { code: "NOT_FOUND" } }),
+    fail(request, reply, 404, "NOT_FOUND"),
   );
   /**
    * Share route schemas with OpenAPI and wrap results.

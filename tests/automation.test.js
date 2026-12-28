@@ -248,3 +248,29 @@ test("a sibling failure keeps a pending review visible and suppresses raw errors
   );
   assert.doesNotMatch(JSON.stringify([result, history]), /private diagnosis/);
 });
+
+test("events forwarded with an undefined ID are separate deliveries", async (t) => {
+  let deliveries = 0;
+  const shell = await start(t, {
+    eventHandlers: [
+      {
+        id: "count",
+        type: event.type,
+        handler() {
+          deliveries++;
+        },
+      },
+    ],
+  });
+  const forward = () =>
+    shell.dispatch(
+      { ...event, id: undefined, source: undefined, version: undefined },
+      { principal },
+    );
+  const [first, second] = [await forward(), await forward()];
+  assert.equal(first.status, "succeeded");
+  assert.equal(second.status, "succeeded");
+  assert.ok(first.eventId);
+  assert.notEqual(first.eventId, second.eventId);
+  assert.equal(deliveries, 2);
+});

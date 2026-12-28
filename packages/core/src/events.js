@@ -62,12 +62,10 @@ export function automation(env, execute) {
    */
   async function dispatch(event, options) {
     checks.event(event, "INVALID_INPUT");
-    const envelope = structuredClone({
-      id: randomUUID(),
-      source: "host",
-      version: 1,
-      ...event,
-    });
+    // Hosts often forward an optional upstream ID. Treat undefined like a missing
+    // key, otherwise every event without an ID would share one duplicate claim.
+    const { id = randomUUID(), source = "host", version = 1, ...rest } = event;
+    const envelope = structuredClone({ ...rest, id, source, version });
     checks.event(envelope, "INVALID_INPUT");
     return env.record(
       "event",

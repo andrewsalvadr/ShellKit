@@ -14,41 +14,70 @@ function publicAddress(address) {
   return ipaddr.process(address).range() === "unicast";
 }
 
+// Requests that the same server may accept later. Every 5xx is also transient.
+const transientStatuses = [408, 425, 429];
+
+/**
+ * Tools retry only PROVIDER_ERROR. Reserve it for failures that can resolve on
+ * their own, so a rejected credential or a redirect is never sent again.
+ * @param {number} status - Upstream HTTP status.
+ * @returns {ShellKitError|undefined} Nothing for a 2xx response.
+ */
+function statusError(status) {
+  if (status >= 200 && status < 300) return undefined;
+  return new ShellKitError(
+    status >= 500 || transientStatuses.includes(status)
+      ? "PROVIDER_ERROR"
+      : "PROVIDER_REJECTED",
+  );
+}
+
+/**
+ * Parse an accepted response, dropping credential fields. The company already
+ * processed this request, so an unusable body is INVALID_OUTPUT and never retried.
+ * @param {string} text - Complete response body.
+ * @param {string} [token] - Credential that must never be reflected.
+ * @returns {unknown} Filtered data.
+ */
+function parseJSON(text, token) {
+  try {
+    return JSON.parse(text, (key, value) => {
+      if (/authorization|cookie|token|password|secret|api[-_]?key/i.test(key))
+        return undefined;
+      if (
+        token &&
+        (key.includes(token) ||
+          (typeof value === "string" && value.includes(token)))
+      )
+        throw Error("Reflected credential");
+      return value;
+    });
+  } catch {
+    throw new ShellKitError("INVALID_OUTPUT");
+  }
+}
+
 /**
  * Read a bounded JSON body without forwarding headers or reflected credentials.
  * @param {import('node:http').IncomingMessage} response - Upstream response.
  * @param {string} [token] - Credential that must never be reflected.
- * @returns {Promise<unknown>} Filtered data. Errors are normalized by request.
+ * @returns {Promise<unknown>} Filtered data, or null for an empty success such as 204.
  */
 async function readJSON(response, token) {
-  if (
-    !response.statusCode ||
-    response.statusCode < 200 ||
-    response.statusCode >= 300
-  ) {
+  const failure = statusError(response.statusCode ?? 0);
+  if (failure) {
     response.destroy();
-    throw Error("Unexpected status");
+    throw failure;
   }
   const maxBytes = 1024 * 1024;
   const chunks = [];
   let size = 0;
   for await (const chunk of response) {
     size += chunk.length;
-    if (size > maxBytes) throw Error("Response too large");
+    if (size > maxBytes) throw new ShellKitError("INVALID_OUTPUT");
     chunks.push(chunk);
   }
-  const body = JSON.parse(Buffer.concat(chunks).toString(), (key, value) => {
-    if (/authorization|cookie|token|password|secret|api[-_]?key/i.test(key))
-      return undefined;
-    if (
-      token &&
-      (key.includes(token) ||
-        (typeof value === "string" && value.includes(token)))
-    )
-      throw Error("Reflected credential");
-    return value;
-  });
-  return body;
+  return size ? parseJSON(Buffer.concat(chunks).toString(), token) : null;
 }
 
 /**
@@ -64,6 +93,14 @@ export function httpService({
   timeoutMs = 5000,
 }) {
   ensure(URL.canParse(baseURL) && typeof allowPrivate === "boolean");
+  // A blank environment variable must not become an unauthenticated client.
+  ensure(
+    token === undefined ||
+      (typeof token === "string" && /^[\x21-\x7e]+$/.test(token)),
+    "INVALID_CONFIGURATION",
+    "token must be omitted or contain visible ASCII characters",
+  );
+  ensure(endpoints && typeof endpoints === "object");
   const base = new URL(baseURL);
   const host = base.hostname.replace(/^\[|\]$/g, "");
   const local = allowPrivate && ["127.0.0.1", "::1"].includes(host);
@@ -140,8 +177,14 @@ export function httpService({
                   hostname,
                   { all: false, family: 4 },
                   (error, address, family) => {
-                    if (error || (!allowPrivate && !publicAddress(address)))
-                      return callback(error ?? Error("Denied"), " ", 4);
+                    const denied =
+                      !error && !allowPrivate && !publicAddress(address);
+                    if (error || denied)
+                      return callback(
+                        error ?? new ShellKitError("DESTINATION_DENIED"),
+                        " ",
+                        4,
+                      );
                     callback(null, address, family);
                   },
                 ),
@@ -151,14 +194,12 @@ export function httpService({
           req.on("error", reject);
           req.end(post ? JSON.stringify(input) : undefined);
         });
-      } catch {
-        throw new ShellKitError(
-          signal?.aborted
-            ? "EXECUTION_CANCELLED"
-            : deadline.aborted
-              ? "EXECUTION_TIMEOUT"
-              : "PROVIDER_ERROR",
-        );
+      } catch (error) {
+        if (signal?.aborted) throw new ShellKitError("EXECUTION_CANCELLED");
+        if (deadline.aborted) throw new ShellKitError("EXECUTION_TIMEOUT");
+        if (error instanceof ShellKitError) throw error;
+        // Socket and DNS errors can contain private host names.
+        throw new ShellKitError("PROVIDER_ERROR");
       }
     },
   };

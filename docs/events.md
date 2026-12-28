@@ -9,7 +9,7 @@ await shell.dispatch(
 );
 ```
 
-Missing IDs get a UUID. Source defaults to host and version to one. ShellKit adds an ISO timestamp and correlation ID. Nested dispatch carries causationId. Use stable upstream IDs for redelivery. The runtime claims the principal, type and ID tuple before calling handlers. Repeats return duplicate, even after a handler failure. Reconcile failed work explicitly.
+Missing or undefined IDs get a new UUID, so those events are never treated as duplicates. Source defaults to host and version to one. ShellKit adds an ISO timestamp and correlation ID. Nested dispatch carries causationId. Use stable upstream IDs for redelivery. The runtime claims the principal, type and ID tuple before calling handlers. Repeats return duplicate, even after a handler failure. Reconcile failed work explicitly.
 
 Handlers run sequentially in registration order. One failure is recorded and later handlers still run. Inspect outcomes and parent status, including failed or awaiting_approval. Return the awaited operation to propagate its status. Nested dispatch stops after eight levels. Context authority expires when its callback ends. Await all work.
 

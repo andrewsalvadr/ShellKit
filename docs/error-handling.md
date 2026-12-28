@@ -2,25 +2,27 @@
 
 Catch ShellKitError and branch on code. Validation diagnostics are for trusted developers. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
 
-| Symptom                                  | Check                                                                         |
-| ---------------------------------------- | ----------------------------------------------------------------------------- |
-| INVALID_CONVERSATION                     | Check the stored thread key and record format before retrying                 |
-| CONVERSATION_BUSY                        | Wait for the previous turn in this thread to finish                           |
-| INVALID_CONFIGURATION                    | Required fields, exact keys, version, schema and interval                     |
-| MISSING_CAPABILITY                       | Compare the reported consumer with the matrix and adapter capability          |
-| INVALID_CAPABILITY                       | Check whether the named provider implements the method declared in requires   |
-| TOOL_NOT_FOUND                           | Disabled module or wrong dotted ID                                            |
-| PERMISSION_DENIED                        | Caller, agent, collection and host policy                                     |
-| INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                  |
-| PROVIDER_ERROR                           | Test with a deterministic adapter, then inspect sanitized private diagnostics |
-| EXECUTION_TIMEOUT or EXECUTION_CANCELLED | Check the downstream receipt before retrying                                  |
-| APPROVAL_REQUIRED                        | The keyed proposal is approved. Resubmit with the matching approval ID.       |
-| APPROVAL_MISMATCH                        | Reissue exactly the reviewed operation                                        |
-| DUPLICATE_ACTION                         | Reconcile the original idempotency key                                        |
+| Symptom                                  | Check                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| INVALID_CONVERSATION                     | Check the stored thread key and record format before retrying                                    |
+| CONVERSATION_BUSY                        | Wait for the previous turn in this thread to finish                                              |
+| INVALID_CONFIGURATION                    | Required fields, exact keys, version, schema and interval                                        |
+| MISSING_CAPABILITY                       | Compare the reported consumer with the matrix and adapter capability                             |
+| INVALID_CAPABILITY                       | Check whether the named provider implements the method declared in requires                      |
+| TOOL_NOT_FOUND                           | Disabled module or wrong dotted ID                                                               |
+| PERMISSION_DENIED                        | Caller, agent, collection and host policy                                                        |
+| INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                                     |
+| PROVIDER_ERROR                           | Temporary failure. Test with a deterministic adapter, then inspect sanitized private diagnostics |
+| PROVIDER_REJECTED                        | Permanent refusal. Check the credential, path and arguments sent to the provider                 |
+| DESTINATION_DENIED                       | Unknown endpoint name, or a hostname that resolved to a private address                          |
+| EXECUTION_TIMEOUT or EXECUTION_CANCELLED | Check the downstream receipt before retrying                                                     |
+| APPROVAL_REQUIRED                        | The keyed proposal is approved. Resubmit with the matching approval ID.                          |
+| APPROVAL_MISMATCH                        | Reissue exactly the reviewed operation                                                           |
+| DUPLICATE_ACTION                         | Reconcile the original idempotency key                                                           |
 
 ## Retry policy
 
-Tool timeoutMs defaults to 10000. The policy check and all attempts share this deadline. ShellKit checks the host resource policy before each attempt. An expired deadline or revoked policy stops further attempts. Each attempt receives fresh copies of the original arguments, identity and module settings. The injected services remain shared. Only PROVIDER_ERROR retries, immediately, up to three extra attempts when retries is configured. Writes require explicit idempotent true to enable retries. That flag requires a caller idempotencyKey. Forward the key to the destination on every attempt. Supplied keys block subsequent attempts for the same actor, profile and tool, including failures. This is duplicate suppression, without response replay.
+Tool timeoutMs defaults to 10000. The policy check and all attempts share this deadline. ShellKit checks the host resource policy before each attempt. An expired deadline or revoked policy stops further attempts. Each attempt receives fresh copies of the original arguments, identity and module settings. The injected services remain shared. Only PROVIDER_ERROR retries. PROVIDER_REJECTED and INVALID_OUTPUT never do, because repeating the call cannot help or the provider already accepted it. Retries happen immediately, up to three extra attempts when retries is configured. Writes require explicit idempotent true to enable retries. That flag requires a caller idempotencyKey. Forward the key to the destination on every attempt. Supplied keys block subsequent attempts for the same actor, profile and tool, including failures. This is duplicate suppression, without response replay.
 
 Inspect the attempts field on a tool execution. A pending or denied request before handler entry has zero attempts. One initial call plus two retries has three. The record includes the approvalId when review was requested or consumed. Keys and argument contents are excluded from execution history. See [review and duplicate handling](approvals.md).
 

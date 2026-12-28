@@ -13,6 +13,6 @@ Bind a trusted object with `shell.registerAdapter({id, capability, service, disp
 
 Use [defineKnowledgeProvider](knowledge-and-rag.md) for a typed search callback with identity and cancellation context. The reference tool checks collection access and validates returned sources.
 
-A service is intentionally narrow. Restrict workflow names, message destinations and API paths inside the service. Validate both directions. Reject unsupported features explicitly. Convert transient provider failure to ShellKitError with code PROVIDER_ERROR. Use a separate error for permanent refusals. Only configured tools retry. Do not return raw SDK objects or include headers in thrown messages.
+A service is intentionally narrow. Restrict workflow names, message destinations and API paths inside the service. Validate both directions. Reject unsupported features explicitly. Convert a temporary provider failure to ShellKitError with code PROVIDER_ERROR. Use PROVIDER_REJECTED for a permanent refusal such as an expired credential. Configured tools retry only PROVIDER_ERROR. Do not return raw SDK objects or include headers in thrown messages.
 
 For a replacement, keep capability and service methods unchanged. Swap the object at registration. See [two reporting providers](../examples/event-driven.js) and [a custom AI implementation](../examples/multiple-agents.js). Public exports form the 0.1 contract. Provider features and future durable storage are evolving. Import only package roots.

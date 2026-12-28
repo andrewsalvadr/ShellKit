@@ -119,3 +119,87 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     "succeeded",
   );
 });
+
+/**
+ * Start an API whose only valid credential is "Bearer valid".
+ * @param {import("node:test").TestContext} t - Cleanup owner.
+ * @param {object} [settings] - API settings under test.
+ * @param {object[]} [tools] - Operations to register.
+ */
+async function secured(t, settings = {}, tools = []) {
+  const shell = createShellKit();
+  for (const tool of tools) shell.registerTool(tool);
+  await shell.start();
+  t.after(() => shell.stop());
+  const principal = {
+    id: "caller",
+    permissions: ["tools.execute", "calculator.execute"],
+  };
+  const app = await createApi(shell, {
+    authenticate: bearer(new Map([["valid", principal]])),
+    ...settings,
+  });
+  t.after(() => app.close());
+  return app;
+}
+const valid = { authorization: "Bearer valid" };
+
+test("failed logins and unknown routes consume the request limit", async (t) => {
+  const app = await secured(t, { requestsPerMinute: 2 });
+  for (const [remoteAddress, request, status] of [
+    ["10.0.0.1", { url: "/api/v1/health" }, 401],
+    ["10.0.0.2", { url: "/unknown", headers: valid }, 404],
+  ]) {
+    const send = () => app.inject({ ...request, remoteAddress });
+    assert.equal((await send()).statusCode, status);
+    assert.equal((await send()).statusCode, status);
+    const limited = await send();
+    assert.equal(limited.statusCode, 429);
+    assert.equal(limited.json().error.code, "RATE_LIMIT");
+    assert.ok(limited.headers["retry-after"]);
+  }
+  // A blocked address stays blocked with a valid credential. Others are unaffected.
+  for (const [remoteAddress, status] of [
+    ["10.0.0.1", 429],
+    ["10.0.0.3", 200],
+  ]) {
+    const { statusCode } = await app.inject({
+      url: "/api/v1/health",
+      headers: valid,
+      remoteAddress,
+    });
+    assert.equal(statusCode, status);
+  }
+});
+
+test("invalid request limits fail instead of falling back to a plugin default", async () => {
+  for (const requestsPerMinute of [0, -1, 1.5, NaN, Infinity, "60"])
+    await assert.rejects(
+      createApi(createShellKit(), {
+        authenticate: () => undefined,
+        requestsPerMinute,
+      }),
+      { code: "INVALID_CONFIGURATION" },
+    );
+});
+
+test("router rejections use the standard envelope and every valid ID is reachable", async (t) => {
+  const id = "calculator." + "a".repeat(117);
+  assert.equal(id.length, 128);
+  const app = await secured(t, {}, [{ ...calculator.tools[0], id }]);
+  const send = (toolId) =>
+    app.inject({
+      method: "POST",
+      url: "/api/v1/tools/" + toolId + "/execute",
+      headers: valid,
+      payload: { input: { a: 1, b: 2 } },
+    });
+  assert.equal((await send(id)).json().data.output.result, 3);
+  for (const invalid of ["%zz", id + "a"]) {
+    const response = await send(invalid);
+    assert.equal(response.statusCode, 400);
+    const { correlationId, ...body } = response.json();
+    assert.ok(correlationId);
+    assert.deepEqual(body, { error: { code: "INVALID_INPUT" } });
+  }
+});
