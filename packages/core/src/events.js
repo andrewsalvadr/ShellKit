@@ -1,6 +1,6 @@
 // Events and schedules enter through the same scoped execution context.
 import { randomUUID } from "node:crypto";
-import { checks, ensure } from "@shellkit/contracts";
+import { checks, ensure, publicErrorCode } from "@shellkit/contracts";
 import { authorize, checkSignal } from "./execution.js";
 
 /**
@@ -160,7 +160,7 @@ export function automation(env, execute) {
             },
           );
         } catch (error) {
-          return { status: "failed", error: error.code };
+          return { status: "failed", error: publicErrorCode(error) };
         } finally {
           busy = false;
         }

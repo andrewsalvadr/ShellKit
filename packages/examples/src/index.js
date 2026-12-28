@@ -1,4 +1,5 @@
 // Reference agents and a console transport for trusted local development.
+import { publicErrorCode } from "@shellkit/contracts";
 import { defineAgent } from "@shellkit/sdk";
 import { createInterface } from "node:readline";
 export { calculator, greeter } from "./basic.js";
@@ -70,7 +71,7 @@ export function consoleChannel(
             }),
           );
         } catch (error) {
-          write({ error: error.code ?? "CHANNEL_ERROR" });
+          write({ error: publicErrorCode(error) });
         }
       });
     },

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added optional independent approval review, per-request identity snapshots and consistent permission denials for missing callers.
+- Restricted event, history and console errors to recognized framework categories.
+
 - Concurrent stop calls share cleanup. Shutdown can interrupt startup between hooks and waits for pending identity lookups.
 - Rollback reports the original startup error alongside disposal failures.
 

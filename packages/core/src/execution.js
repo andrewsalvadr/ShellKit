@@ -1,6 +1,11 @@
 // Shared execution boundary for tools, agents, events and scheduled work.
 import { randomUUID } from "node:crypto";
-import { checks, ensure, ShellKitError } from "@shellkit/contracts";
+import {
+  checks,
+  ensure,
+  publicErrorCode,
+  ShellKitError,
+} from "@shellkit/contracts";
 
 /**
  * Check the host assertion and every grant.
@@ -157,13 +162,14 @@ export function recorder(env) {
             EXECUTION_TIMEOUT: "timed_out",
             EXECUTION_CANCELLED: "cancelled",
           }[failure.code] ?? "failed";
-        Object.assign(entry, { error: failure.code });
+        const code = publicErrorCode(failure);
+        Object.assign(entry, { error: code });
         if (isolate)
           return {
             executionId,
             correlationId,
             status: entry.status,
-            error: failure.code,
+            error: code,
           };
         throw failure;
       } finally {

@@ -1,6 +1,6 @@
 # Errors and execution records
 
-Catch ShellKitError and branch on code. Validation diagnostics are for trusted developers. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Never put sensitive values in identifiers or custom error codes.
+Catch ShellKitError and branch on code. Validation diagnostics are for trusted developers. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
 
 | Symptom                                  | Check                                                                         |
 | ---------------------------------------- | ----------------------------------------------------------------------------- |

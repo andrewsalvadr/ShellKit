@@ -8,7 +8,9 @@ import { calculator } from "@shellkit/examples";
 import { mockAI } from "@shellkit/testing";
 import { httpService } from "@shellkit/http";
 import { bearer, createApi } from "@shellkit/api";
-const shell = createShellKit();
+const shell = createShellKit({
+  configuration: { requireIndependentReviewer: true },
+});
 const principal: Principal = {
   id: "dev",
   permissions: ["tools.execute", "example.read"],

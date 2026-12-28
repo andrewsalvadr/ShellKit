@@ -1,6 +1,6 @@
 # Who may do what?
 
-The host asserts `{id,permissions}`. Authenticate users, scheduled services and webhook senders independently. There are no wildcard grants. Missing privileges deny the request.
+The host asserts `{id,permissions}`. Authenticate users, scheduled services and webhook senders independently. There are no wildcard grants. Missing privileges deny the request. The JavaScript entry points require a principal with a nonempty ID and an array of unique grants. Missing or malformed identities produce PERMISSION_DENIED. Fastify copies the verified account before parsing a request body. Refreshing your account cache affects subsequent requests. For immediate revocation, check current ownership and access in a server-side policy before performing sensitive work.
 
 | Action                    | Required grants                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -14,13 +14,22 @@ The host asserts `{id,permissions}`. Authenticate users, scheduled services and 
 | History                   | executions.read across this instance                                                                   |
 | List or resolve approvals | approvals.resolve across this instance                                                                 |
 
-Add an application-level resource decision at creation time. This example restricts the host to a single kind of call. The policy must return true explicitly.
+A caller without tools.execute receives the same denial for known and unknown tools. Agent invocation checks both grants before reporting an unknown profile. Grant registry.read only to clients that need to list registered components.
+
+To require a different principal for approval decisions, enable [independent review](approvals.md). The reviewer still needs approvals.resolve.
+
+## Check ownership at execution time
+
+This small host uses a trusted ownership table. The caller supplies an order ID. The server determines the owner. The policy must return true explicitly.
 
 ```js
+import { createShellKit } from "@shellkit/core";
+
+const owners = new Map([["order-42", "customer-1"]]);
 const shell = createShellKit({
   policy: ({ tool, principal, input }) =>
-    tool === "orders.read" && input.owner === principal.id,
+    tool === "orders.read" && owners.get(input.orderId) === principal.id,
 });
 ```
 
-In a real application look up ownership using trusted records. Never trust a submitted owner field alone. The policy guards tool calls. It cannot constrain arbitrary installed code or enforce tenant separation for history. Use isolated hosts where audiences differ.
+The orders.read tool would validate orderId in its input schema. Replace the example table with a trusted repository. The policy sees the intersection of caller and profile grants on agent calls. It runs again when an approved action is resubmitted. The policy guards tool calls. It cannot constrain arbitrary installed code or enforce tenant separation for history. Use isolated hosts where audiences differ.

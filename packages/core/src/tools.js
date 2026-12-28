@@ -109,8 +109,10 @@ export function toolEngine(env) {
       async (scope) => {
         const { principal, agent, idempotencyKey } = scope;
         if (agent) ensure(agent.allowedTools.includes(id), "PERMISSION_DENIED");
+        // Check the general grant before revealing whether this ID exists.
+        authorize(principal, ["tools.execute"]);
         ensure(tool, "TOOL_NOT_FOUND");
-        authorize(principal, ["tools.execute", ...tool.requiredPermissions]);
+        authorize(principal, tool.requiredPermissions);
         tool.validate(args, "INVALID_INPUT");
         if (env.policy)
           ensure(
@@ -192,6 +194,12 @@ export function toolEngine(env) {
       authorize(principal, ["approvals.resolve"]);
       const action = approvals.get(id);
       ensure(action, "APPROVAL_NOT_FOUND");
+      if (configuration.requireIndependentReviewer) {
+        ensure(
+          principal.id !== action.binding.principalId,
+          "PERMISSION_DENIED",
+        );
+      }
       ensure(inspect(action).status !== "expired", "APPROVAL_EXPIRED");
       ensure(action.proposal.status === "pending", "APPROVAL_INVALID");
       ensure(["approve", "reject"].includes(decision), "INVALID_INPUT");

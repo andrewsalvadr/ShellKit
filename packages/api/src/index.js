@@ -81,7 +81,8 @@ export async function createApi(
     const principal = await authenticate(request.headers.authorization);
     ensure(principal, "UNAUTHENTICATED");
     authorize(principal, []);
-    users.set(request, principal);
+    // Body parsing can yield while the host refreshes its account cache.
+    users.set(request, structuredClone(principal));
   });
   app.setErrorHandler((error, request, reply) => {
     const known =

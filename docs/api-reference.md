@@ -24,7 +24,7 @@ Success returns `{correlationId,data}`. Check data.status even on HTTP 200. For 
 
 ## Routes under /api/v1
 
-Every route requires authentication. See [permission table](permissions.md) for grants. Register matching components before using the full route set.
+Every route requires authentication. Each request uses a snapshot of its verified identity. Callers lacking the general tool grant or required agent grants receive 403 even for unknown IDs. See [permission table](permissions.md) for grants. Register matching components before using the full route set.
 
 | Method | Path                           | Request or response                                             |
 | ------ | ------------------------------ | --------------------------------------------------------------- |

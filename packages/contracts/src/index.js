@@ -43,6 +43,43 @@ export class ShellKitError extends Error {
     this.code = code;
   }
 }
+// Only these framework categories can appear in history or transport responses.
+// An extension's own code can contain private upstream identifiers.
+const publicCodes = new Set([
+  "AGENT_NOT_FOUND",
+  "APPROVAL_EXPIRED",
+  "APPROVAL_INVALID",
+  "APPROVAL_MISMATCH",
+  "APPROVAL_NOT_FOUND",
+  "CONVERSATION_BUSY",
+  "DESTINATION_DENIED",
+  "DUPLICATE_ACTION",
+  "EVENT_DEPTH",
+  "EVENT_NOT_FOUND",
+  "EXECUTION_CANCELLED",
+  "EXECUTION_FAILED",
+  "EXECUTION_TIMEOUT",
+  "INVALID_INPUT",
+  "INVALID_OUTPUT",
+  "ITERATION_LIMIT",
+  "NOT_RUNNING",
+  "PERMISSION_DENIED",
+  "PROVIDER_ERROR",
+  "TOOL_LIMIT",
+  "TOOL_NOT_FOUND",
+]);
+
+/**
+ * Select a safe diagnostic for an execution record or an external reply.
+ * @param {unknown} error - Failure caught at a trusted boundary.
+ * @returns {string} Framework category without private exception details.
+ */
+export function publicErrorCode(error) {
+  return error instanceof ShellKitError && publicCodes.has(error.code)
+    ? error.code
+    : "EXECUTION_FAILED";
+}
+
 /**
  * Stop on an invalid invariant.
  * @param {unknown} valid - Condition.
@@ -120,6 +157,7 @@ export const checks = {
         },
         retention: { ...positive, maximum: 100000 },
         approvalMs: positive,
+        requireIndependentReviewer: flag,
         history: flag,
       },
       [],

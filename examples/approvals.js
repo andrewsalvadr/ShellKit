@@ -4,6 +4,7 @@ import { createShellKit } from "@shellkit/core";
 import { reporting } from "@shellkit/examples";
 import { mockMessaging, mockAI } from "@shellkit/testing";
 const shell = createShellKit({
+  configuration: { requireIndependentReviewer: true },
   summarize: () => ({ destination: "demo", message: "Report ready" }),
 });
 const mock = mockMessaging();

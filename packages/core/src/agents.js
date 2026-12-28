@@ -20,8 +20,8 @@ export function orchestration(env, execute) {
   async function invoke(id, message, options) {
     const agent = env.plan.agents.get(id);
     return env.record("agent", id, { ...options, agent }, async (scope) => {
-      ensure(agent, "AGENT_NOT_FOUND");
       authorize(scope.principal, ["agents.invoke", "agents." + id]);
+      ensure(agent, "AGENT_NOT_FOUND");
       checks.message(message, "INVALID_INPUT");
       const { conversationId } = scope;
       if (conversationId !== undefined)

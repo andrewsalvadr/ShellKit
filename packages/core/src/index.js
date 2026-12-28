@@ -11,7 +11,7 @@ export { ShellKitError } from "@shellkit/contracts";
 /**
  * @typedef {import('@shellkit/contracts').Options} Options
  * @typedef {import('@shellkit/contracts').Principal} Principal
- * @typedef {{name?:string,timezone?:string,modules?:Record<string,{enabled?:boolean,config?:object}>,retention?:number,history?:boolean,approvalMs?:number}} Configuration
+ * @typedef {{name?:string,timezone?:string,modules?:Record<string,{enabled?:boolean,config?:object}>,retention?:number,history?:boolean,approvalMs?:number,requireIndependentReviewer?:boolean}} Configuration
  * @typedef {{configuration?:Configuration,storage?:import('@shellkit/contracts').Storage,clock?:{now:()=>number,every:(ms:number,callback:()=>any)=>()=>void},policy?:(action:{tool:string,input:unknown,principal:Principal,agentId?:string})=>boolean|Promise<boolean>,summarize?:(tool:string,input:any)=>object}} Settings
  */
 
@@ -20,14 +20,17 @@ export { ShellKitError } from "@shellkit/contracts";
  * @param {Options} options - Host assertion.
  * @returns {Options}
  */
-function caller({
-  principal,
-  signal,
-  correlationId,
-  approvalId,
-  conversationId,
-  idempotencyKey,
-}) {
+function caller(options) {
+  ensure(options?.principal, "PERMISSION_DENIED");
+  const {
+    principal,
+    signal,
+    correlationId,
+    approvalId,
+    conversationId,
+    idempotencyKey,
+  } = options;
+  checks.principal(principal, "PERMISSION_DENIED");
   return {
     principal: structuredClone(principal),
     signal,
