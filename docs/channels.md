@@ -1,6 +1,6 @@
 # Communication channels
 
-The application chooses the agent and maps verified external IDs to trusted principals. A channel translates messages and replies. Business decisions belong to tools.
+The application chooses the agent and maps verified external IDs to trusted principals. A channel translates messages and replies. Its identify callback can return a principal or a promise resolving to one. Return undefined for an unknown identity. Shutdown waits for pending lookups and refuses new turns once stopping begins. Business decisions belong to tools.
 
 For an interactive terminal, add this before start in [multiple-agents.js](../examples/multiple-agents.js) after defining the principal. Keep the host running until the terminal closes.
 

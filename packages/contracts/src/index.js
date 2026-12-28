@@ -29,7 +29,7 @@ export const contractVersion = "0.1.0";
  * @typedef {{get:(key:string)=>any,set:(key:string,value:any)=>void,delete:(key:string)=>void}} Storage
  * @typedef {{id:string,capability:string,service:object,dispose?:()=>any}} Adapter
  * @typedef {{agentId:string,message:string,conversationId?:string,externalId:string}} Inbound
- * @typedef {{id:string,identify:(externalId:string)=>Principal|undefined,setup:(receive:(message:Inbound)=>Promise<any>)=>any,dispose?:()=>any}} Channel
+ * @typedef {{id:string,identify:(externalId:string)=>Principal|undefined|Promise<Principal|undefined>,setup:(receive:(message:Inbound)=>Promise<any>)=>any,dispose?:()=>any}} Channel
  */
 
 /** Stable codes cross boundaries. Details belong only in trusted diagnostics. */

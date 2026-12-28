@@ -25,4 +25,32 @@ Each key must match registered code. Even a disabled typo fails. Registered modu
 
 Keep public display settings in the host. Supply policy, summarize, clock and storage alongside configuration. Pass nonsecret feature values to the relevant module config. Register agent profiles separately. Close over credentials inside server-side services. Core reads no environment files. Copy [.env.example](../.env.example) locally if needed and load it with Node's `--env-file=.env` option.
 
-Validate has no setup side effects. Start can perform validation and initialization automatically. A failed setup triggers reverse disposal. A failed validation allows correction before initialization. Call stop when abandoning the instance to close registered adapters. Stop drains admitted work. Build a new instance to reconfigure.
+## Lifecycle at a glance
+
+Use `shell.health().state` to see where the current instance is.
+
+| State        | What the host can do                                              |
+| ------------ | ----------------------------------------------------------------- |
+| created      | Register components, inspect the plan and validate.               |
+| initializing | Wait for module setup in dependency order.                        |
+| initialized  | Call start to activate entry points or stop to release resources. |
+| starting     | Wait for channel setup and timer registration.                    |
+| running      | Submit requests, events and agent turns.                          |
+| stopping     | Wait for admitted work and cleanup. New work is refused.          |
+| stopped      | Inspect retained history or build a new instance.                 |
+
+Calling start on a fresh host performs initialization automatically. Await each step when using initialize explicitly. Concurrent start attempts reject with INVALID_STATE. Validation runs before setup. If the plan is missing a service, register it on the same instance and try again. To abandon a host, call stop even if setup never began. Registered adapters may already own resources.
+
+## Shutdown during startup
+
+If the host requests shutdown during setup, ShellKit waits for the current hook. It skips subsequent hooks and rejects the interrupted startup with STARTUP_CANCELLED if the hook succeeded. If the hook itself failed, startup reports that failure. Await both promises when racing startup against an external shutdown request.
+
+Overlapping stop calls share one shutdown. Timers are cancelled first, in reverse registration order. The runtime drains admitted executions and pending channel identity lookups. A lookup finishing during shutdown cannot start an agent turn. Channels, modules and adapters are then disposed in reverse acquisition order. Each cleanup is attempted once. After completion, calling stop again is safe.
+
+## When a hook fails
+
+A setup hook can acquire a resource and fail partway through. Write its dispose hook so it can handle partial setup. If startup and cleanup both fail, the startup promise rejects with an AggregateError. Its cause is the original failure and its errors array lists that failure first, followed by cleanup failures. Ordinary shutdown also uses AggregateError when any releases fail. Keep these diagnostics private.
+
+Hooks, identity lookups and awaited work must settle. Use application-specific timeouts for external operations. Do not await the host's stop method inside a hook or task that shutdown must wait for. Signal the host to stop outside that callback. A custom clock's every method must return a cancellation function for each installed timer.
+
+Run `node --test tests/lifecycle.test.js` to follow these transitions with controlled asynchronous hooks.

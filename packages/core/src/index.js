@@ -2,6 +2,7 @@
 import { checks, ensure } from "@shellkit/contracts";
 import { orchestration } from "./agents.js";
 import { automation } from "./events.js";
+import { lifecycle } from "./lifecycle.js";
 import { catalog } from "./catalog.js";
 import { authorize, recorder } from "./execution.js";
 import { toolEngine } from "./tools.js";
@@ -63,115 +64,25 @@ export function createShellKit(settings = {}) {
   } catch {
     ensure(false, "INVALID_CONFIGURATION", "Invalid timezone");
   }
-  let state = "created";
   const registry = catalog(configuration);
-  /** @type {Function[]} */
-  const cleanup = [];
-  /** @type {Function[]} */
-  const timers = [];
   /** @type {any} */
   const env = {
     ...settings,
     configuration,
     storage: settings.storage ?? new Map(),
     now: () => settings.clock?.now() ?? Date.now(),
-    running: () => state === "running",
   };
   Object.assign(env, recorder(env));
   const tools = toolEngine(env);
   const invoke = orchestration(env, tools.execute);
   const events = automation(env, tools.execute);
-  /** Reject mutation once setup has begun. */
-  function mutable() {
-    ensure(state === "created", "REGISTRATION_CLOSED");
-  }
+  const { mutable, onDispose, initialize, start, stop, health, running } =
+    lifecycle(env, registry, invoke, events.schedule);
+  env.running = running;
   /** Validate all references without starting services. */
   function validate() {
     mutable();
     return [...registry.build().owners.keys()];
-  }
-  /** Release every acquired resource in reverse order, reporting all cleanup failures. */
-  async function dispose() {
-    const errors = [];
-    for (const fn of cleanup.reverse())
-      try {
-        await fn();
-      } catch (error) {
-        errors.push(error);
-      }
-    cleanup.length = 0;
-    state = "stopped";
-    if (errors.length) throw new AggregateError(errors, "Cleanup failed");
-  }
-  /** Acquire resources with rollback on any failed setup. */
-  async function initialize() {
-    mutable();
-    const plan = (env.plan = registry.build());
-    state = "initializing";
-    try {
-      for (const module of plan.order) {
-        cleanup.push(() => module.dispose?.());
-        const provided = await module.setup?.(plan.context(module));
-        for (const key of module.provides ?? [])
-          plan.bindService(
-            key,
-            provided && Object.hasOwn(provided, key) ? provided[key] : true,
-          );
-      }
-      state = "initialized";
-    } catch (error) {
-      await dispose();
-      throw error;
-    }
-  }
-  /** Start entry points after successful validation. */
-  async function start() {
-    if (state === "created") await initialize();
-    ensure(state === "initialized", "INVALID_STATE");
-    state = "starting";
-    try {
-      for (const channel of env.plan.channels.values()) {
-        cleanup.push(() => channel.dispose?.());
-        await channel.setup(
-          async ({ agentId, message, externalId, conversationId }) => {
-            ensure(env.running(), "NOT_RUNNING");
-            const principal = await channel.identify(externalId);
-            ensure(principal, "PERMISSION_DENIED");
-            return invoke(agentId, message, {
-              principal: structuredClone(principal),
-              conversationId,
-              source: channel.id,
-            });
-          },
-        );
-      }
-      events.schedule(timers);
-      state = "running";
-    } catch (error) {
-      state = "initialized";
-      await stop();
-      throw error;
-    }
-  }
-  /** Close admission, drain active work and dispose resources. */
-  async function stop() {
-    if (state === "stopped") return;
-    ensure(
-      ["running", "initialized", "created"].includes(state),
-      "INVALID_STATE",
-    );
-    state = "stopping";
-    for (const cancel of timers) {
-      try {
-        cancel();
-      } catch (error) {
-        cleanup.push(() => {
-          throw error;
-        });
-      }
-    }
-    await env.drain();
-    await dispose();
   }
   return {
     validate,
@@ -201,7 +112,7 @@ export function createShellKit(settings = {}) {
     registerAdapter(item) {
       mutable();
       registry.registerAdapter(item);
-      cleanup.push(() => item.dispose?.());
+      onDispose(() => item.dispose?.());
     },
     /**
      * Add a profile.
@@ -242,9 +153,7 @@ export function createShellKit(settings = {}) {
       );
     },
     /** Report lifecycle state without configuration details. */
-    health() {
-      return { state };
-    },
+    health,
     /**
      * Execute without a model.
      * @param {string} id - Tool.

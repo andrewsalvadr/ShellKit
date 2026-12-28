@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Concurrent stop calls share cleanup. Shutdown can interrupt startup between hooks and waits for pending identity lookups.
+- Rollback reports the original startup error alongside disposal failures.
+
 - Event results preserve handler failures, denials, timeouts and cancellations. Caller cancellation stops subsequent handlers.
 - History links nested work to parent executions, event IDs and pending approvals.
 

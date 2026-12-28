@@ -183,6 +183,15 @@ export function recorder(env) {
           );
       }
     });
+    return track(run);
+  }
+  /**
+   * Include channel identity lookups as well as recorded work in the drain.
+   * @template T
+   * @param {Promise<T>} run - In-flight operation.
+   * @returns {Promise<T>} The original promise, preserving its result.
+   */
+  function track(run) {
     pending.add(run);
     const done = () => pending.delete(run);
     run.then(done, done);
@@ -190,6 +199,7 @@ export function recorder(env) {
   }
   return {
     record,
+    track,
     /** Wait for nested calls as well as parent operations. */
     async drain() {
       while (pending.size) await Promise.allSettled([...pending]);

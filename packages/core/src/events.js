@@ -165,8 +165,15 @@ export function automation(env, execute) {
           busy = false;
         }
       }
-      if (env.clock) timers.push(env.clock.every(task.intervalMs, tick));
-      else {
+      if (env.clock) {
+        const cancel = env.clock.every(task.intervalMs, tick);
+        ensure(
+          typeof cancel === "function",
+          "INVALID_CONFIGURATION",
+          "clock.every must return a cancellation function",
+        );
+        timers.push(cancel);
+      } else {
         const timer = setInterval(tick, task.intervalMs);
         timers.push(() => clearInterval(timer));
       }
