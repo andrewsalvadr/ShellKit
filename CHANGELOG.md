@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Agents and channels can be switched off in configuration, like modules.
+- Event handlers accept optional, so a listener stays inactive when the event's module is absent.
+- Added connections() to show which block supplies each need.
+- Startup errors name the block, the cause and the unexpected or accepted values. Error codes are unchanged.
+
 - Losing an execution record no longer turns finished work into a failure. Supply onHistoryError to be told. Otherwise ShellKit prints one warning.
 - Storage failures use the new STORAGE_ERROR code and hide the original message. Asynchronous, unreachable or corrupted storage fails at startup. Adapters may return null for a missing record.
 - Schedules accept timeoutMs. A handler that outlives its deadline still blocks later ticks, so runs never overlap.

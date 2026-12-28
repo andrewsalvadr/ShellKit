@@ -14,7 +14,7 @@ export const contractVersion = "0.1.0";
  * @typedef {{id?:string,type:string,data:unknown,source?:string,version?:number,causationId?:string}} Event
  * @typedef {Context & {executeTool:(id:string,input:unknown,options?:{idempotencyKey?:string})=>Promise<Result>,dispatch:(event:Event)=>Promise<DispatchResult>}} TaskContext
  * @typedef {{id:string,name:string,description:string,inputSchema:object,outputSchema?:object,requiredPermissions:string[],sideEffect:'read-only'|'internal-write'|'external-communication'|'financial'|'destructive',approval?:boolean,requires?:Requirement[],timeoutMs?:number,retries?:number,idempotent?:boolean,handler:(input:any,context:Context)=>any}} Tool
- * @typedef {{id:string,type:string,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
+ * @typedef {{id:string,type:string,optional?:boolean,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
  * @typedef {{id:string,intervalMs:number,principal:Principal,timeoutMs?:number,handler:(context:TaskContext)=>any}} Schedule
  * @typedef {{id:string,name:string,version:string,description?:string,requires?:Requirement[],provides?:string[],configSchema?:object,tools?:Tool[],events?:{type:string,schema:object,version?:number}[],eventHandlers?:Handler[],schedules?:Schedule[],setup?:(services:Services)=>any,dispose?:()=>any}} Module
  * @typedef {{id:string,name:string,instructions:string,aiProvider:string,allowedTools:string[],permissions:string[],knowledgeCollections?:string[],model?:object,limits?:{maxIterations?:number,maxToolCalls?:number,maxHistoryTurns?:number,timeoutMs?:number}}} Agent
@@ -31,6 +31,7 @@ export const contractVersion = "0.1.0";
  * @typedef {{request:(endpoint:string,input:object,signal?:AbortSignal)=>Promise<unknown>}} HTTP
  * @typedef {{get:(key:string)=>any,set:(key:string,value:any)=>void,delete:(key:string)=>void}} Storage
  * @typedef {{id:string,capability:string,service:object,dispose?:()=>any}} Adapter
+ * @typedef {{type:'module'|'tool'|'agent'|'handler',id:string,needs:string,provider?:string,optional:boolean}} Connection
  * @typedef {{agentId:string,message:string,conversationId?:string,externalId:string}} Inbound
  * @typedef {{id:string,identify:(externalId:string)=>Principal|undefined|Promise<Principal|undefined>,setup:(receive:(message:Inbound)=>Promise<any>)=>any,dispose?:()=>any}} Channel
  */
@@ -98,6 +99,21 @@ export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
   if (!valid) throw new ShellKitError(code, detail);
 }
 /**
+ * Describe one mismatch for a developer. Ajv leaves out the unexpected key and
+ * the accepted values, which are usually what the developer needs.
+ * @param {import('ajv').ErrorObject} error - Validation failure.
+ * @returns {string} Path and reason without the rejected value.
+ */
+function describe({ instancePath, message, params }) {
+  const detail =
+    params.additionalProperty ??
+    params.propertyName ??
+    params.allowedValues?.join(", ");
+  return [instancePath, message, detail && "(" + detail + ")"]
+    .filter(Boolean)
+    .join(" ");
+}
+/**
  * Compile developer-owned JSON Schema once.
  * @param {object} schema - Trusted contract.
  * @returns {(value:unknown,code?:string)=>void} Throws on mismatches.
@@ -110,11 +126,7 @@ export function validator(schema) {
       addUsedSchema: false,
     }).compile(schema);
     return (value, code = "INVALID_CONFIGURATION") =>
-      ensure(
-        check(value),
-        code,
-        check.errors?.map((e) => e.instancePath + " " + e.message).join(", "),
-      );
+      ensure(check(value), code, check.errors?.map(describe).join(", "));
   } catch (error) {
     throw new ShellKitError("INVALID_CONFIGURATION", String(error));
   }
@@ -194,6 +206,12 @@ const requires = {
 const flag = { type: "boolean" },
   object = { type: "object" };
 const principal = fields({ id: identifier, permissions: names });
+// Turn a registered block on or off by ID.
+const switches = {
+  type: "object",
+  propertyNames: identifier,
+  additionalProperties: fields({ enabled: flag }, []),
+};
 export const checks = {
   principal: validator(principal),
   id: validator(identifier),
@@ -207,6 +225,8 @@ export const checks = {
           propertyNames: identifier,
           additionalProperties: fields({ enabled: flag, config: object }, []),
         },
+        agents: switches,
+        channels: switches,
         retention: { ...positive, maximum: 100000 },
         approvalMs: positive,
         requireIndependentReviewer: flag,
@@ -274,7 +294,15 @@ export const checks = {
         },
         eventHandlers: {
           type: "array",
-          items: fields({ id: identifier, type: identifier, handler: {} }),
+          items: fields(
+            {
+              id: identifier,
+              type: identifier,
+              optional: { type: "boolean" },
+              handler: {},
+            },
+            ["id", "type", "handler"],
+          ),
         },
         schedules: {
           type: "array",

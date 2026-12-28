@@ -200,6 +200,8 @@ The diagram shows a successful call. Denied or pending work stops before executi
 
 ## Try removing a block
 
+Start with `node examples/plug-and-play.js`. It builds four applications from the same blocks, swaps a provider, switches off a module and an agent, and shows the error for a missing connection. The [module matrix](docs/module-matrix.md) lists what each block needs and what stops when you unplug it.
+
 - `node examples/custom-module.js` enables and disables the calculator. Welcome works in both hosts.
 - `node examples/event-driven.js` verifies a missing dependency, swaps two record providers and runs an hourly task with a fake clock.
 - `node examples/conversations.js` keeps the same user’s dashboard and inbox history separate.

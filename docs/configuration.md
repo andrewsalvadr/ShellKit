@@ -21,7 +21,9 @@ console.log(shell.health(), shell.inspect());
 await shell.stop();
 ```
 
-Each key must match registered code. Even a disabled typo fails. Registered modules default to enabled. Omit the registration and its settings to remove it completely. An empty name, invalid time zone, unknown setting or nonpositive retention fails. Name and time zone are optional descriptive settings. Clock intervals use elapsed milliseconds.
+The agents and channels sections use the same switch, for example `agents: { business: { enabled: false } }`. Only modules accept a config value.
+
+Each key must match registered code. Even a disabled typo fails. Registered modules, agents and channels default to enabled. Omit the registration and its settings to remove it completely. An empty name, invalid time zone, unknown setting or nonpositive retention fails. Name and time zone are optional descriptive settings. Clock intervals use elapsed milliseconds.
 
 Keep public display settings in the host. Supply policy, summarize, clock, storage and onHistoryError alongside configuration. The retention setting limits both execution history and finished approval requests. See [storage failures](storage.md) for onHistoryError. A custom clock's now method must return milliseconds as a number. Pass nonsecret feature values to the relevant module config. Register agent profiles separately. Close over credentials inside server-side services. Core reads no environment files. Copy [.env.example](../.env.example) locally if needed and load it with Node's `--env-file=.env` option.
 

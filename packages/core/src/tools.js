@@ -50,7 +50,7 @@ export function toolEngine(env) {
         if (approvalId) return { status: "awaiting_approval", approvalId };
       }
       const context = {
-        ...env.plan.context(tool),
+        ...env.plan.services.context(tool),
         principal: structuredClone(scope.principal),
         collections: [...(scope.agent?.knowledgeCollections ?? [])],
         agentId: scope.agent?.id,

@@ -39,7 +39,7 @@ export function automation(env, execute) {
    */
   function context(item, scope) {
     return {
-      ...env.plan.context(item),
+      ...env.plan.services.context(item),
       principal: structuredClone(scope.principal),
       signal: scope.signal ?? new AbortController().signal,
       correlationId: scope.correlationId,

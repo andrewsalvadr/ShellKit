@@ -38,7 +38,7 @@ const requires = [
 
 The same rules work in a tool's requires array. A requirement without methods still checks only for a registered capability. If you include methods, list one or more unique names. ShellKit checks that each name refers to a function. It accepts methods on class instances. It never calls a method to test it. The host still needs tests for inputs, returned values and authorization.
 
-- **No provider** gives MISSING_CAPABILITY unless the requirement is optional.
+- **No provider** gives MISSING_CAPABILITY unless the requirement is optional. The message says when a disabled module would have provided it.
 - **An incompatible adapter** gives INVALID_CAPABILITY during validate() or start(), before setup. This also applies when an optional adapter is present.
 - **An incompatible module export** gives INVALID_CAPABILITY during initialize(), once setup has returned. ShellKit disposes acquired resources in reverse order before any dependent setup runs.
 

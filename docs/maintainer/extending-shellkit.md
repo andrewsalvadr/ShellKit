@@ -9,4 +9,4 @@
 7. **Add a channel.** Start with consoleChannel. Implement setup(receive), identify and dispose using the [channel example](../channels.md). Verify unknown senders fail before model access.
 8. **Add an interval.** Copy the schedules entry from reporting. Choose a service principal, interval and one awaited tool call. Run two ticks against a blocked handler with manualClock.
 9. **Protect data.** Enforce resource ownership, strip internal fields, require review for effects, and check that unauthorized users cannot inspect history. Compare mock receipts with real actions in staging.
-10. **Move the feature.** Try a second host with a different provider. Disable it and verify unrelated tools. Run npm run verify and update documentation for each dependency.
+10. **Move the feature.** Try a second host with a different provider. Call connections() to see what depends on it, then disable it and verify unrelated tools. Run npm run verify and update documentation for each dependency.

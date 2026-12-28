@@ -1,25 +1,28 @@
 # Errors and execution records
 
-Catch ShellKitError and branch on code. Validation diagnostics are for trusted developers. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
+Catch ShellKitError and branch on code. The message explains the problem to a trusted developer. Startup messages name the block and the cause, for example `agent business allows calculator.add, but module calculator is disabled`. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
 
-| Symptom                                  | Check                                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| INVALID_CONVERSATION                     | Check the stored thread key and record format before retrying                                    |
-| CONVERSATION_BUSY                        | Wait for the previous turn in this thread to finish                                              |
-| INVALID_CONFIGURATION                    | Required fields, exact keys, version, schema and interval                                        |
-| MISSING_CAPABILITY                       | Compare the reported consumer with the matrix and adapter capability                             |
-| INVALID_CAPABILITY                       | Check whether the named provider implements the method declared in requires                      |
-| TOOL_NOT_FOUND                           | Disabled module or wrong dotted ID                                                               |
-| PERMISSION_DENIED                        | Caller, agent, collection and host policy                                                        |
-| INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                                     |
-| PROVIDER_ERROR                           | Temporary failure. Test with a deterministic adapter, then inspect sanitized private diagnostics |
-| PROVIDER_REJECTED                        | Permanent refusal. Check the credential, path and arguments sent to the provider                 |
-| STORAGE_ERROR                            | The storage adapter failed. See [storage failures](storage.md) before retrying                   |
-| DESTINATION_DENIED                       | Unknown endpoint name, or a hostname that resolved to a private address                          |
-| EXECUTION_TIMEOUT or EXECUTION_CANCELLED | Check the downstream receipt before retrying                                                     |
-| APPROVAL_REQUIRED                        | The keyed proposal is approved. Resubmit with the matching approval ID.                          |
-| APPROVAL_MISMATCH                        | Reissue exactly the reviewed operation                                                           |
-| DUPLICATE_ACTION                         | Reconcile the original idempotency key                                                           |
+| Symptom                                                           | Check                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| INVALID_CONVERSATION                                              | Check the stored thread key and record format before retrying                                    |
+| CONVERSATION_BUSY                                                 | Wait for the previous turn in this thread to finish                                              |
+| INVALID_CONFIGURATION                                             | Required fields, exact keys, version, schema and interval                                        |
+| MISSING_CAPABILITY                                                | Compare the reported consumer with the matrix and adapter capability                             |
+| INVALID_CAPABILITY                                                | Check whether the named provider implements the method declared in requires                      |
+| MODULE_NOT_FOUND, AGENT_NOT_FOUND or CHANNEL_NOT_FOUND at startup | Configuration names a block that the host did not register                                       |
+| DUPLICATE_REGISTRATION                                            | Two blocks share an ID, or two providers supply one capability. The message names them           |
+| DEPENDENCY_CYCLE                                                  | Follow the printed path and remove one requirement                                               |
+| TOOL_NOT_FOUND                                                    | Disabled module or wrong dotted ID                                                               |
+| PERMISSION_DENIED                                                 | Caller, agent, collection and host policy                                                        |
+| INVALID_INPUT or INVALID_OUTPUT                                   | Required keys, types, unexpected fields and provider mapping                                     |
+| PROVIDER_ERROR                                                    | Temporary failure. Test with a deterministic adapter, then inspect sanitized private diagnostics |
+| PROVIDER_REJECTED                                                 | Permanent refusal. Check the credential, path and arguments sent to the provider                 |
+| STORAGE_ERROR                                                     | The storage adapter failed. See [storage failures](storage.md) before retrying                   |
+| DESTINATION_DENIED                                                | Unknown endpoint name, or a hostname that resolved to a private address                          |
+| EXECUTION_TIMEOUT or EXECUTION_CANCELLED                          | Check the downstream receipt before retrying                                                     |
+| APPROVAL_REQUIRED                                                 | The keyed proposal is approved. Resubmit with the matching approval ID.                          |
+| APPROVAL_MISMATCH                                                 | Reissue exactly the reviewed operation                                                           |
+| DUPLICATE_ACTION                                                  | Reconcile the original idempotency key                                                           |
 
 ## Retry policy
 

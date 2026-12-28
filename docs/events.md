@@ -1,6 +1,6 @@
 # Events and interval tasks
 
-Study [reporting.js](../packages/examples/src/reporting.js) alongside [the host](../examples/event-driven.js). Declare events as `{type, schema, version}` with schema describing data. Handler declarations have id, type and handler(event, context). Other modules can subscribe to a declared event. The following call assumes a running reporting host and a verified publisher.
+Study [reporting.js](../packages/examples/src/reporting.js) alongside [the host](../examples/event-driven.js). Declare events as `{type, schema, version}` with schema describing data. Handler declarations have id, type and handler(event, context). Other modules can subscribe to a declared event. Startup fails with EVENT_NOT_FOUND if no enabled module declares it. Set optional to true on a handler that should simply stay inactive when the other module is absent. The following call assumes a running reporting host and a verified publisher.
 
 ```js
 await shell.dispatch(

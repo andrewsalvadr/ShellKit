@@ -12,7 +12,7 @@ export { ShellKitError } from "@shellkit/contracts";
 /**
  * @typedef {import('@shellkit/contracts').Options} Options
  * @typedef {import('@shellkit/contracts').Principal} Principal
- * @typedef {{name?:string,timezone?:string,modules?:Record<string,{enabled?:boolean,config?:object}>,retention?:number,history?:boolean,approvalMs?:number,requireIndependentReviewer?:boolean}} Configuration
+ * @typedef {{name?:string,timezone?:string,modules?:Record<string,{enabled?:boolean,config?:object}>,agents?:Record<string,{enabled?:boolean}>,channels?:Record<string,{enabled?:boolean}>,retention?:number,history?:boolean,approvalMs?:number,requireIndependentReviewer?:boolean}} Configuration
  * @typedef {{configuration?:Configuration,storage?:import('@shellkit/contracts').Storage,clock?:{now:()=>number,every:(ms:number,callback:()=>any)=>()=>void},policy?:(action:{tool:string,input:unknown,principal:Principal,agentId?:string})=>boolean|Promise<boolean>,summarize?:(tool:string,input:any)=>object,onHistoryError?:(error:unknown)=>void}} Settings
  */
 
@@ -179,6 +179,15 @@ export function createShellKit(settings = {}) {
           [...plan[key].keys()],
         ]),
       );
+    },
+    /**
+     * Show which block supplies each need. Filter by provider to see what
+     * depends on a block before removing it.
+     * @returns {import('@shellkit/contracts').Connection[]}
+     */
+    connections() {
+      const plan = env.plan ?? registry.build();
+      return structuredClone(plan.connections);
     },
     /** Report lifecycle state without configuration details. */
     health,

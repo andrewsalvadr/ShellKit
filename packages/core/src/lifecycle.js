@@ -81,10 +81,10 @@ export function lifecycle(env, registry, invoke, schedule) {
       const plan = env.plan;
       for (const module of plan.order) {
         cleanup.push(() => module.dispose?.());
-        const provided = await module.setup?.(plan.context(module));
+        const provided = await module.setup?.(plan.services.context(module));
         checkStartup();
         for (const key of module.provides ?? []) {
-          plan.bindService(
+          plan.services.bind(
             key,
             provided && Object.hasOwn(provided, key) ? provided[key] : true,
           );

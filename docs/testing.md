@@ -14,6 +14,8 @@ Use `npm ci` from the repository root on the version in .nvmrc. Run `npm run ver
 
 Use `node --test tests/agents.test.js` to isolate orchestration. For timer tests advance manualClock or Node mock timers. For new integrations use local fixtures and assert the upstream method, body and credentials without printing them.
 
+`tests/modularity.test.js` removes, switches off and replaces blocks. `tests/boundaries.test.js` fails if a package imports a higher layer, a private path or an undeclared dependency.
+
 ## Check the packages as a consumer
 
 Run `npm run types` and then `npm run test:packages` after the initial `npm ci`. The package check packs every workspace into a temporary directory. It copies the locked dependency versions into a separate installation and replaces workspace links with the local archives. The repository lockfile stays untouched. The check needs the npm cache populated by the initial installation.

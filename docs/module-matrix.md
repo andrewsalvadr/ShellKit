@@ -15,17 +15,72 @@ Host
 
 All tool calls need `tools.execute`. Each row adds its own requirements.
 
-| Block            | Host supplies                                                 | Extra grants                         | Removing it affects                           |
-| ---------------- | ------------------------------------------------------------- | ------------------------------------ | --------------------------------------------- |
-| greeter          | No services                                                   | greeter.use                          | customer profile unless its allowlist changes |
-| calculator       | No services                                                   | calculator.execute                   | business profile unless its allowlist changes |
-| reporting        | records.read with list(), optional messaging.send with send() | reporting.read or reporting.notify   | Report tools, event and timer                 |
-| knowledge.search | knowledge.search with search(input, context)                  | knowledge.search and collection read | Both reference profiles                       |
-| customer         | mock-ai, greeter.hello, knowledge.search                      | agents.invoke and agents.customer    | Only routes selecting customer                |
-| business         | mock-ai, calculator.add, knowledge.search                     | agents.invoke and agents.business    | Only routes selecting business                |
-| console          | Selected agent, fixed principal, input and output             | Same as selected agent               | Terminal input                                |
-| welcome example  | config.message string                                         | welcome.read                         | Welcome operation                             |
-| finance example  | revenue.read with request()                                   | revenue.read                         | company.revenue and its analyst               |
+| Block            | Reuse             | Host supplies                                                 | Extra grants                         |
+| ---------------- | ----------------- | ------------------------------------------------------------- | ------------------------------------ |
+| greeter          | Drop in           | No services                                                   | greeter.use                          |
+| calculator       | Drop in           | No services                                                   | calculator.execute                   |
+| reporting        | Needs connections | records.read with list(), optional messaging.send with send() | reporting.read or reporting.notify   |
+| knowledge.search | Needs connections | knowledge.search with search(input, context)                  | knowledge.search and collection read |
+| customer         | Needs connections | mock-ai, greeter.hello, knowledge.search                      | agents.invoke and agents.customer    |
+| business         | Needs connections | mock-ai, calculator.add, knowledge.search                     | agents.invoke and agents.business    |
+| console          | Needs connections | Selected agent, fixed principal, input and output             | Same as selected agent               |
+| welcome example  | Needs settings    | config.message string                                         | welcome.read                         |
+| finance example  | Company specific  | revenue.read with request() for its own endpoint              | revenue.read                         |
+
+What the reuse ratings mean:
+
+- **Drop in** works after registration, with nothing else to provide.
+- **Needs settings** works once the host supplies its module config.
+- **Needs connections** works once the host registers the listed services or blocks.
+- **Company specific** shows a pattern to copy. Its endpoint and data belong to one company.
+
+## What happens when you unplug it?
+
+| Remove or switch off   | Stops working                       | Keeps working                                  | Change this too                                              |
+| ---------------------- | ----------------------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| greeter                | greeter.hello                       | Every other block                              | Remove it from the customer allowlist or switch customer off |
+| calculator             | calculator.add                      | Every other block                              | Remove it from the business allowlist or switch business off |
+| reporting              | Report tools, event and timer       | Its records and messaging adapters             | Nothing                                                      |
+| records.read adapter   | reporting cannot start              | Every other block                              | Register another provider or switch reporting off            |
+| messaging.send adapter | Report reminders return sent: false | Report counts                                  | Nothing, it is optional                                      |
+| knowledge.search       | Reference lookups                   | Every other tool                               | Both reference profiles                                      |
+| An agent               | Its conversations                   | Every tool, event and timer                    | Nothing                                                      |
+| A channel              | Messages through that channel       | The same agent through other channels and REST | Nothing                                                      |
+| The AI adapter         | Agents that name it                 | Direct tools, events and timers                | Switch those agents off or register another provider         |
+
+You do not have to memorize this table. ShellKit checks it at startup and names the block to change. You can also ask a host directly.
+
+```js
+const affected = shell
+  .connections()
+  .filter((item) => item.provider === "calculator" && !item.optional);
+```
+
+Each entry has type, id, needs, provider and optional. For the reference assistants this returns `{ type: "agent", id: "business", needs: "calculator.add", provider: "calculator", optional: false }`.
+
+## Which call adds my block?
+
+None of these steps changes ShellKit's own source.
+
+| I want to                                         | Do this in the host                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------- |
+| Add a business module                             | registerModule                                                            |
+| Remove an optional module                         | Delete its registerModule call and its settings                           |
+| Switch off a module, agent or channel             | Set enabled to false in configuration                                     |
+| Replace a provider                                | Register a different adapter with the same capability                     |
+| Add an agent, or limit its tools                  | registerAgent with allowedTools and permissions                           |
+| Add one tool                                      | registerTool                                                              |
+| Add an event handler or scheduled task            | Put it in a module and call registerModule                                |
+| Listen to another module's event if it is present | Set optional to true on the event handler                                 |
+| Connect a company REST API                        | registerAdapter with [httpService](integration-guides/custom-rest-api.md) |
+| Add a knowledge provider                          | registerAdapter with [defineKnowledgeProvider](knowledge-and-rag.md)      |
+| Add a communication channel                       | [registerChannel](channels.md)                                            |
+
+Changes take effect when you build and start a new runtime. ShellKit never downloads code or loads a module from a name in configuration. Configuration can only switch blocks that your host already imported and registered.
+
+## See several applications from one set of blocks
+
+Run `node examples/plug-and-play.js`. The [example](../examples/plug-and-play.js) builds a report timer without AI, swaps its data provider, builds two assistants without reports, and then keeps only the public assistant by changing configuration. It ends with the error you see when an agent still needs a block that was switched off.
 
 ## Plug out
 
@@ -36,7 +91,7 @@ All tool calls need `tools.execute`. Each row adds its own requirements.
 ## Plug in
 
 1. Open [the event host](../examples/event-driven.js). It first tries validation without a data provider.
-2. Expect `reporting requires records.read`. This is the missing connection. Register the service by capability and validate again.
+2. Expect an error starting with `reporting requires records.read`. This is the missing connection. Register the service by capability and validate again.
 3. Run the example. The first provider returns one row and the second returns two. Both hosts record direct, event and timer calls.
 
 ## Swap a knowledge provider
