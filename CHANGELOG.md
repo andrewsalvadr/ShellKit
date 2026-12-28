@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Losing an execution record no longer turns finished work into a failure. Supply onHistoryError to be told. Otherwise ShellKit prints one warning.
+- Storage failures use the new STORAGE_ERROR code and hide the original message. Asynchronous, unreachable or corrupted storage fails at startup. Adapters may return null for a missing record.
+- Schedules accept timeoutMs. A handler that outlives its deadline still blocks later ticks, so runs never overlap.
+- Finished approval requests are limited by configuration.retention. Rejected and expired keys stay closed.
+- Added a SQLite storage example that keeps records across a restart.
+
 - Added trustedProxies so clients behind a reverse proxy have separate request limits. Inexact CORS origins and other invalid API settings now fail at startup.
 - Closing the API refuses new work immediately instead of after the last open request. Clients have about 30 seconds to send a request.
 - Disconnecting from a chat request cancels the agent turn. Direct tools and events continue.

@@ -209,7 +209,7 @@ test("a storage failure before the claim leaves the approval usable", async (t) 
   );
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
-  await assert.rejects(run(approvalId), { code: "EXECUTION_FAILED" });
+  await assert.rejects(run(approvalId), { code: "STORAGE_ERROR" });
   assert.equal(calls, 0);
   assert.equal(shell.listApprovals(reviewer)[0].status, "approved");
   unavailable = false;

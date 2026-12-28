@@ -15,7 +15,7 @@ export const contractVersion = "0.1.0";
  * @typedef {Context & {executeTool:(id:string,input:unknown,options?:{idempotencyKey?:string})=>Promise<Result>,dispatch:(event:Event)=>Promise<DispatchResult>}} TaskContext
  * @typedef {{id:string,name:string,description:string,inputSchema:object,outputSchema?:object,requiredPermissions:string[],sideEffect:'read-only'|'internal-write'|'external-communication'|'financial'|'destructive',approval?:boolean,requires?:Requirement[],timeoutMs?:number,retries?:number,idempotent?:boolean,handler:(input:any,context:Context)=>any}} Tool
  * @typedef {{id:string,type:string,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
- * @typedef {{id:string,intervalMs:number,principal:Principal,handler:(context:TaskContext)=>any}} Schedule
+ * @typedef {{id:string,intervalMs:number,principal:Principal,timeoutMs?:number,handler:(context:TaskContext)=>any}} Schedule
  * @typedef {{id:string,name:string,version:string,description?:string,requires?:Requirement[],provides?:string[],configSchema?:object,tools?:Tool[],events?:{type:string,schema:object,version?:number}[],eventHandlers?:Handler[],schedules?:Schedule[],setup?:(services:Services)=>any,dispose?:()=>any}} Module
  * @typedef {{id:string,name:string,instructions:string,aiProvider:string,allowedTools:string[],permissions:string[],knowledgeCollections?:string[],model?:object,limits?:{maxIterations?:number,maxToolCalls?:number,maxHistoryTurns?:number,timeoutMs?:number}}} Agent
  * @typedef {{instructions:string,messages:{role:string,text:string}[],tools:{id:string,description:string,inputSchema:object}[],results:{tool:string,input:unknown,output:any}[],model?:object,signal:AbortSignal}} Prompt
@@ -71,6 +71,7 @@ const publicCodes = new Set([
   "PERMISSION_DENIED",
   "PROVIDER_ERROR",
   "PROVIDER_REJECTED",
+  "STORAGE_ERROR",
   "TOOL_LIMIT",
   "TOOL_NOT_FOUND",
 ]);
@@ -277,12 +278,16 @@ export const checks = {
         },
         schedules: {
           type: "array",
-          items: fields({
-            id: identifier,
-            intervalMs: positive,
-            principal,
-            handler: {},
-          }),
+          items: fields(
+            {
+              id: identifier,
+              intervalMs: positive,
+              timeoutMs: positive,
+              principal,
+              handler: {},
+            },
+            ["id", "intervalMs", "principal", "handler"],
+          ),
         },
         setup: {},
         dispose: {},

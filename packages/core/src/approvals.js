@@ -10,16 +10,16 @@ import { authorize } from "./execution.js";
  * @returns Synchronous review and claim operations.
  */
 export function approvalQueue(env) {
-  const { storage, configuration, now } = env;
+  const { storage, configuration, retention, now } = env;
   const actions = new Map();
   const requestsByKey = new Map();
 
   /**
    * Check expiry on access. Terminal decisions no longer need the raw input.
    * @param {any} action - Internal queue item.
-   * @returns {import('@shellkit/contracts').Approval} Detached review record.
+   * @returns {string} Current status.
    */
-  function inspect(action) {
+  function refresh(action) {
     const { proposal } = action;
     if (
       ["pending", "approved"].includes(proposal.status) &&
@@ -28,7 +28,37 @@ export function approvalQueue(env) {
       proposal.status = "expired";
     if (["expired", "rejected", "consumed"].includes(proposal.status))
       delete action.binding.input;
-    return structuredClone(proposal);
+    return proposal.status;
+  }
+
+  /**
+   * Copy the current review record so callers cannot change the queue.
+   * @param {any} action - Internal queue item.
+   * @returns {import('@shellkit/contracts').Approval} Detached review record.
+   */
+  function inspect(action) {
+    refresh(action);
+    return structuredClone(action.proposal);
+  }
+
+  /**
+   * Forget the oldest finished reviews so a repeating task cannot fill memory.
+   * Rejected and expired requests with a key stay, because forgetting them
+   * would let the same key ask again. A consumed key is blocked by its marker.
+   */
+  function prune() {
+    const finished = [...actions].filter(([, action]) => {
+      const status = refresh(action);
+      return (
+        status === "consumed" ||
+        (!action.key && ["expired", "rejected"].includes(status))
+      );
+    });
+    const excess = Math.max(0, finished.length - retention);
+    for (const [id, { key }] of finished.slice(0, excess)) {
+      actions.delete(id);
+      if (key) requestsByKey.delete(key);
+    }
   }
 
   /**
@@ -57,7 +87,8 @@ export function approvalQueue(env) {
       expiresAt: createdAt + (configuration.approvalMs ?? 300000),
       status: "pending",
     };
-    actions.set(id, { binding: structuredClone(binding), proposal });
+    prune();
+    actions.set(id, { binding: structuredClone(binding), proposal, key });
     if (key) requestsByKey.set(key, id);
     return id;
   }
@@ -102,7 +133,7 @@ export function approvalQueue(env) {
           action.binding.idempotencyKey === idempotencyKey,
         "APPROVAL_MISMATCH",
       );
-      const { status } = inspect(action);
+      const status = refresh(action);
       ensure(status !== "expired", "APPROVAL_EXPIRED");
       ensure(status === "pending" || status === "approved", "APPROVAL_INVALID");
       ensure(
@@ -143,7 +174,7 @@ export function approvalQueue(env) {
           principal.id !== action.binding.principalId,
           "PERMISSION_DENIED",
         );
-      ensure(inspect(action).status !== "expired", "APPROVAL_EXPIRED");
+      ensure(refresh(action) !== "expired", "APPROVAL_EXPIRED");
       ensure(action.proposal.status === "pending", "APPROVAL_INVALID");
       ensure(["approve", "reject"].includes(decision), "INVALID_INPUT");
       action.proposal.status = decision === "approve" ? "approved" : "rejected";

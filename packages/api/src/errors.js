@@ -26,6 +26,7 @@ const frameworkCodes = {
   EXECUTION_TIMEOUT: 504,
   EXECUTION_CANCELLED: 408,
   NOT_RUNNING: 503,
+  STORAGE_ERROR: 503,
 };
 
 // Failures raised by Fastify itself, before a request reaches the runtime.

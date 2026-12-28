@@ -132,6 +132,9 @@ export function lifecycle(env, registry, invoke, schedule) {
    */
   async function boot(activate) {
     if (state === "created") {
+      // Read storage and the clock once so a broken adapter fails before setup.
+      env.history.list();
+      env.now();
       env.plan = registry.build();
       state = "initializing";
     } else {

@@ -78,7 +78,7 @@ export async function bounded(parent, ms, work) {
  * @returns Execution functions.
  */
 export function recorder(env) {
-  const { storage, configuration, now } = env;
+  const { history, now } = env;
   const pending = new Set(),
     active = new Set();
   /**
@@ -183,19 +183,14 @@ export function recorder(env) {
       } finally {
         if (kind === "tool") Object.assign(entry, { attempts });
         active.delete(executionId);
-        const end = now();
-        Object.assign(entry, {
-          endedAt: new Date(end).toISOString(),
-          durationMs: end - start,
+        history.save(() => {
+          const end = now();
+          return Object.assign(entry, {
+            endedAt: new Date(end).toISOString(),
+            // System clocks can move backwards when they are corrected.
+            durationMs: Math.max(0, end - start),
+          });
         });
-        if (configuration.history !== false)
-          storage.set(
-            "history",
-            [entry, ...(storage.get("history") ?? [])].slice(
-              0,
-              configuration.retention ?? 500,
-            ),
-          );
       }
     });
     return track(run);

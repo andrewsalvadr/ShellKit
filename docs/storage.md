@@ -1,10 +1,56 @@
 # Runtime storage
 
-The default instance owns a Map. Supply `createShellKit({storage: memoryStorage()})` to use the cloning reference adapter. The contract requires synchronous get(key), set(key,value) and delete(key). Use one store per host. It holds bounded completed history, successful conversation turns and duplicate markers. Approval snapshots, timer handles and active locks remain runtime-local. Business records belong in module services.
+The default instance owns a Map, so its data disappears when the process exits. Supply `createShellKit({storage: memoryStorage()})` to use the cloning reference adapter. Never use these defaults as a confidential production audit store.
 
-A SQLite implementation could use a dedicated key/value table with parameterized statements, JSON serialization and an instance namespace. PostgreSQL, Supabase and other asynchronous drivers need an awaited contract or a local mirror with explicit synchronization and recovery. Passing promises to the current storage methods is unsupported. For durable coordination use transactions and unique claims across processes, encrypted records, migrations, TTL cleanup and tested restore procedures.
+## What is stored where?
 
-Process exit loses local data. Chat scopes and duplicate keys have no automatic eviction. History defaults to 500 entries and can be disabled or capped via configuration.history and retention. Never use these defaults as a confidential production audit store.
+| Data                                  | Location       | After a restart with a durable adapter   | Limit                                                               |
+| ------------------------------------- | -------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| Completed execution history           | storage        | Kept                                     | configuration.retention, 500 by default                             |
+| Completed chat turns                  | storage        | Kept                                     | maxHistoryTurns per thread. Threads are never removed automatically |
+| Tool and event duplicate markers      | storage        | Kept                                     | Never removed automatically                                         |
+| Approval requests and their arguments | Runtime memory | Lost. Submit the action for review again | configuration.retention finished requests                           |
+| Running work, timers and chat locks   | Runtime memory | Lost. Nothing is resumed                 | Ends with the work                                                  |
+
+Business records belong in module services, not here.
+
+## Write a durable adapter
+
+Run `node examples/durable-storage.js`. The [example](../examples/durable-storage.js) uses Node's built-in SQLite module to start two runtimes on one file. The second remembers the chat, the history and the used idempotency key.
+
+An adapter has three synchronous methods.
+
+- `get(key)` returns the saved value. Return undefined or null when there is no record.
+- `set(key, value)` saves plain JSON data and returns after the write has finished.
+- `delete(key)` removes a record. Removing a missing record is allowed.
+
+Give each running host its own store. Two hosts sharing one would overwrite each other's history. ShellKit never closes your database, so close it after `await shell.stop()`.
+
+PostgreSQL, Supabase and other network databases use asynchronous drivers. They cannot satisfy this contract directly. ShellKit refuses a method that returns a promise, because an unfinished write must not count as a completed duplicate claim. Supporting them needs a future asynchronous contract with unique claims, transactions, migrations, cleanup of old records, encryption and tested restore procedures.
+
+## When storage fails
+
+ShellKit reads storage once at startup. An asynchronous, unreachable or corrupted store stops the start before any module setup runs.
+
+| Failed operation                     | Result                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Reading or saving a duplicate marker | STORAGE_ERROR. The tool or event handler does not run                                      |
+| Reading a conversation               | STORAGE_ERROR. The model is not called                                                     |
+| Saving a completed chat reply        | STORAGE_ERROR. Tools used in that turn have already run. Check history before trying again |
+| Saving an execution record           | The work keeps its real result. The host is told that the record was lost                  |
+
+REST clients receive HTTP 503 for STORAGE_ERROR. The original error is in the cause property for trusted code. It can contain private paths, so do not send it to clients.
+
+Supply onHistoryError to learn about lost history records.
+
+```js
+const shell = createShellKit({
+  storage,
+  onHistoryError: (error) => monitoring.alert("History not saved", error),
+});
+```
+
+Without it, ShellKit prints one process warning per runtime with the code SHELLKIT_HISTORY. If your business requires a complete audit trail, use this callback to stop the runtime.
 
 ## Conversation records
 

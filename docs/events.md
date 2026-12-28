@@ -47,7 +47,25 @@ All three records carry the eventId. If the handler dispatches another event, th
 
 ## Scheduler
 
-Provide schedules with id, positive integer intervalMs up to 2147483647, principal and handler(context). A task needs schedules.run. Each task skips ticks while busy. Its failures are recorded, with the next tick independent. A host with no schedules creates no timers.
+Provide schedules with id, positive integer intervalMs up to 2147483647, principal, handler(context) and an optional timeoutMs. A task needs schedules.run. Its failures are recorded, with the next tick independent. A host with no schedules creates no timers.
+
+A task never overlaps itself. ShellKit skips a tick while the previous handler is still running and does not record the skipped tick. Different tasks can run at the same time.
+
+### Set a deadline
+
+Tools and agents have default deadlines. A scheduled handler has none unless you set timeoutMs, because some reports take a long time. Set one for any task that waits on something outside ShellKit.
+
+```js
+const schedule = {
+  id: "hourly-sync",
+  intervalMs: 3600000,
+  timeoutMs: 60000,
+  principal,
+  handler: (ctx) => syncOrders({ signal: ctx.signal }),
+};
+```
+
+At the deadline ShellKit records timed_out, aborts ctx.signal and refuses further calls through that context. JavaScript cannot force a function to stop, so pass the signal to your own network calls. If the handler ignores it, later ticks are skipped until it really finishes. Without a deadline, a handler that never finishes also prevents shutdown from finishing.
 
 The first tick is after one interval. Time zones and daylight saving do not change elapsed intervals. There is no calendar scheduling, replay of downtime or coordination across workers. Stop removes timers and drains work. Handlers must settle. Use manualClock from @shellkit/testing and await clock.advance(milliseconds) to simulate elapsed time.
 

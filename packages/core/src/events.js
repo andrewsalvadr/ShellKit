@@ -1,7 +1,7 @@
 // Events and schedules enter through the same scoped execution context.
 import { randomUUID } from "node:crypto";
-import { checks, ensure, publicErrorCode } from "@shellkit/contracts";
-import { authorize, checkSignal } from "./execution.js";
+import { checks, ensure } from "@shellkit/contracts";
+import { authorize, bounded, checkSignal } from "./execution.js";
 
 /**
  * Keep each handler's outcome, and surface the most actionable status on the event.
@@ -137,37 +137,65 @@ export function automation(env, execute) {
     );
   }
   /**
-   * Register one non-overlapping interval per task.
+   * Build the callback for one task. A tick is skipped while an earlier handler
+   * is still running, even if that handler already exceeded its deadline.
+   * @param {any} task - Registered schedule with its owner.
+   * @returns {()=>Promise<void>} Timer callback that never rejects.
+   */
+  function ticker(task) {
+    let busy = false;
+    const release = () => {
+      busy = false;
+    };
+    return async function tick() {
+      if (busy || !env.running()) return;
+      busy = true;
+      /** @type {Promise<any>|undefined} */
+      let handler;
+      let settled = false;
+      /** Start the handler and remember when it actually finishes. */
+      const start = (scope, signal) => {
+        handler = Promise.resolve()
+          .then(() => task.handler(context(task, { ...scope, signal })))
+          .finally(() => {
+            settled = true;
+          });
+        return handler;
+      };
+      try {
+        await env.record(
+          "schedule",
+          task.id,
+          {
+            principal: task.principal,
+            moduleId: task.owner.id,
+            source: "scheduler",
+          },
+          async (scope) => {
+            authorize(scope.principal, ["schedules.run"]);
+            const result = task.timeoutMs
+              ? await bounded(undefined, task.timeoutMs, (signal) =>
+                  start(scope, signal),
+                )
+              : await start(scope);
+            return { status: result?.status, approvalId: result?.approvalId };
+          },
+        );
+      } catch {
+        // The execution record already holds the safe failure code.
+      } finally {
+        if (handler && !settled) handler.then(release, release);
+        else release();
+      }
+    };
+  }
+  /**
+   * Install one interval per task.
    * @param {Function[]} timers - Shutdown callbacks.
    */
   function schedule(timers) {
     for (const task of env.plan.tasks.values()) {
-      let busy = false;
-      /** Skip missed ticks. Failed calls already have a sanitized record. */
-      async function tick() {
-        if (busy || !env.running()) return;
-        busy = true;
-        try {
-          await env.record(
-            "schedule",
-            task.id,
-            {
-              principal: task.principal,
-              moduleId: task.owner.id,
-              source: "scheduler",
-            },
-            async (scope) => {
-              authorize(scope.principal, ["schedules.run"]);
-              const result = await task.handler(context(task, scope));
-              return { status: result?.status, approvalId: result?.approvalId };
-            },
-          );
-        } catch (error) {
-          return { status: "failed", error: publicErrorCode(error) };
-        } finally {
-          busy = false;
-        }
-      }
+      const tick = ticker(task);
       if (env.clock) {
         const cancel = env.clock.every(task.intervalMs, tick);
         ensure(

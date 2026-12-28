@@ -5,6 +5,7 @@ import { automation } from "./events.js";
 import { lifecycle } from "./lifecycle.js";
 import { catalog } from "./catalog.js";
 import { authorize, recorder } from "./execution.js";
+import { guardStorage, historyLog } from "./storage.js";
 import { toolEngine } from "./tools.js";
 export { authorize };
 export { ShellKitError } from "@shellkit/contracts";
@@ -12,7 +13,7 @@ export { ShellKitError } from "@shellkit/contracts";
  * @typedef {import('@shellkit/contracts').Options} Options
  * @typedef {import('@shellkit/contracts').Principal} Principal
  * @typedef {{name?:string,timezone?:string,modules?:Record<string,{enabled?:boolean,config?:object}>,retention?:number,history?:boolean,approvalMs?:number,requireIndependentReviewer?:boolean}} Configuration
- * @typedef {{configuration?:Configuration,storage?:import('@shellkit/contracts').Storage,clock?:{now:()=>number,every:(ms:number,callback:()=>any)=>()=>void},policy?:(action:{tool:string,input:unknown,principal:Principal,agentId?:string})=>boolean|Promise<boolean>,summarize?:(tool:string,input:any)=>object}} Settings
+ * @typedef {{configuration?:Configuration,storage?:import('@shellkit/contracts').Storage,clock?:{now:()=>number,every:(ms:number,callback:()=>any)=>()=>void},policy?:(action:{tool:string,input:unknown,principal:Principal,agentId?:string})=>boolean|Promise<boolean>,summarize?:(tool:string,input:any)=>object,onHistoryError?:(error:unknown)=>void}} Settings
  */
 
 /**
@@ -60,7 +61,11 @@ export function createShellKit(settings = {}) {
       typeof settings.clock.now === "function" &&
         typeof settings.clock.every === "function",
     );
-  for (const callback of [settings.policy, settings.summarize])
+  for (const callback of [
+    settings.policy,
+    settings.summarize,
+    settings.onHistoryError,
+  ])
     ensure(callback === undefined || typeof callback === "function");
   const configuration = structuredClone(settings.configuration ?? {});
   checks.configuration(configuration);
@@ -70,12 +75,30 @@ export function createShellKit(settings = {}) {
     ensure(false, "INVALID_CONFIGURATION", "Invalid timezone");
   }
   const registry = catalog(configuration);
+  const storage = guardStorage(settings.storage ?? new Map());
+  const retention = configuration.retention ?? 500;
+  const { clock } = settings;
   /** @type {any} */
   const env = {
     ...settings,
     configuration,
-    storage: settings.storage ?? new Map(),
-    now: () => settings.clock?.now() ?? Date.now(),
+    retention,
+    storage,
+    history: historyLog(storage, {
+      enabled: configuration.history !== false,
+      retention,
+      onError: settings.onHistoryError,
+    }),
+    /** Read the host clock and refuse values that cannot be recorded. */
+    now() {
+      const time = clock ? clock.now() : Date.now();
+      ensure(
+        Number.isFinite(time),
+        "INVALID_CONFIGURATION",
+        "clock.now must return milliseconds",
+      );
+      return time;
+    },
   };
   Object.assign(env, recorder(env));
   const tools = toolEngine(env);
@@ -198,7 +221,7 @@ export function createShellKit(settings = {}) {
      */
     history(principal) {
       authorize(principal, ["executions.read"]);
-      return structuredClone(env.storage.get("history") ?? []);
+      return structuredClone(env.history.list());
     },
     listApprovals: tools.listApprovals,
     resolveApproval: tools.resolveApproval,

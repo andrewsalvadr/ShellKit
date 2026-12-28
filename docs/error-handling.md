@@ -14,6 +14,7 @@ Catch ShellKitError and branch on code. Validation diagnostics are for trusted d
 | INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                                     |
 | PROVIDER_ERROR                           | Temporary failure. Test with a deterministic adapter, then inspect sanitized private diagnostics |
 | PROVIDER_REJECTED                        | Permanent refusal. Check the credential, path and arguments sent to the provider                 |
+| STORAGE_ERROR                            | The storage adapter failed. See [storage failures](storage.md) before retrying                   |
 | DESTINATION_DENIED                       | Unknown endpoint name, or a hostname that resolved to a private address                          |
 | EXECUTION_TIMEOUT or EXECUTION_CANCELLED | Check the downstream receipt before retrying                                                     |
 | APPROVAL_REQUIRED                        | The keyed proposal is approved. Resubmit with the matching approval ID.                          |
