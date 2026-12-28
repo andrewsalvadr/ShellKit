@@ -3,7 +3,7 @@ import { Ajv } from "ajv";
 export const contractVersion = "0.1.0";
 /**
  * @typedef {{id:string,permissions:string[]}} Principal
- * @typedef {{principal:Principal,signal?:AbortSignal,correlationId?:string,conversationId?:string,approvalId?:string,idempotencyKey?:string}} Options
+ * @typedef {{principal:Principal,signal?:AbortSignal,correlationId?:string,conversationId?:string,conversationScope?:string,approvalId?:string,idempotencyKey?:string}} Options
  * @typedef {{capability:string,optional?:boolean,methods?:string[]}} Requirement
  * @typedef {{dependencies:Record<string,any>,config:Record<string,any>}} Services
  * @typedef {Services & {principal:Principal,signal:AbortSignal,agentId?:string,collections:string[],correlationId:string,idempotencyKey?:string}} Context
@@ -17,7 +17,7 @@ export const contractVersion = "0.1.0";
  * @typedef {{id:string,type:string,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
  * @typedef {{id:string,intervalMs:number,principal:Principal,handler:(context:TaskContext)=>any}} Schedule
  * @typedef {{id:string,name:string,version:string,description?:string,requires?:Requirement[],provides?:string[],configSchema?:object,tools?:Tool[],events?:{type:string,schema:object,version?:number}[],eventHandlers?:Handler[],schedules?:Schedule[],setup?:(services:Services)=>any,dispose?:()=>any}} Module
- * @typedef {{id:string,name:string,instructions:string,aiProvider:string,allowedTools:string[],permissions:string[],knowledgeCollections?:string[],model?:object,limits?:{maxIterations?:number,maxToolCalls?:number,timeoutMs?:number}}} Agent
+ * @typedef {{id:string,name:string,instructions:string,aiProvider:string,allowedTools:string[],permissions:string[],knowledgeCollections?:string[],model?:object,limits?:{maxIterations?:number,maxToolCalls?:number,maxHistoryTurns?:number,timeoutMs?:number}}} Agent
  * @typedef {{instructions:string,messages:{role:string,text:string}[],tools:{id:string,description:string,inputSchema:object}[],results:{tool:string,input:unknown,output:any}[],model?:object,signal:AbortSignal}} Prompt
  * @typedef {{type:'final',text:string}|{type:'tool',tool:string,input:unknown}} Proposal
  * @typedef {{sourceId:string,title:string,collection:string,text:string,score?:number,url?:string,metadata?:object}} Source
@@ -59,6 +59,7 @@ const publicCodes = new Set([
   "EXECUTION_CANCELLED",
   "EXECUTION_FAILED",
   "EXECUTION_TIMEOUT",
+  "INVALID_CONVERSATION",
   "INVALID_INPUT",
   "INVALID_OUTPUT",
   "ITERATION_LIMIT",
@@ -253,6 +254,7 @@ export const checks = {
         limits: fields(
           {
             maxIterations: { ...positive, maximum: 100 },
+            maxHistoryTurns: { type: "integer", minimum: 0, maximum: 100 },
             maxToolCalls: { type: "integer", minimum: 0, maximum: 100 },
             timeoutMs: positive,
           },

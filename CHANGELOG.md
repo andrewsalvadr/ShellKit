@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Separated agent history by interface and added maxHistoryTurns. Previous conversation keys stay unread. See [storage compatibility](docs/storage.md).
+- Validated stored message pairs and discarded prior turns when effective grants change.
+- Prevented tool execution when there is no remaining model iteration for its result.
+
 - Added optional independent approval review, per-request identity snapshots and consistent permission denials for missing callers.
 - Restricted event, history and console errors to recognized framework categories.
 

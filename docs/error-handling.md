@@ -4,6 +4,8 @@ Catch ShellKitError and branch on code. Validation diagnostics are for trusted d
 
 | Symptom                                  | Check                                                                         |
 | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| INVALID_CONVERSATION                     | Check the stored thread key and record format before retrying                 |
+| CONVERSATION_BUSY                        | Wait for the previous turn in this thread to finish                           |
 | INVALID_CONFIGURATION                    | Required fields, exact keys, version, schema and interval                     |
 | MISSING_CAPABILITY                       | Compare the reported consumer with the matrix and adapter capability          |
 | INVALID_CAPABILITY                       | Check whether the named provider implements the method declared in requires   |

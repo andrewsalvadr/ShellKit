@@ -28,6 +28,7 @@ function caller(options) {
     correlationId,
     approvalId,
     conversationId,
+    conversationScope,
     idempotencyKey,
   } = options;
   checks.principal(principal, "PERMISSION_DENIED");
@@ -37,6 +38,7 @@ function caller(options) {
     correlationId,
     approvalId,
     conversationId,
+    conversationScope,
     idempotencyKey,
   };
 }

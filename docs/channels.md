@@ -33,7 +33,7 @@ shell.registerChannel({
 });
 ```
 
-Use a server-owned thread mapping, authenticated sender and stable account namespace. Display pending approval separately from successful text. Handle rejected promises with generic messages. Restrict outbound notifications to approved destinations through a messaging service.
+Each registered channel has its own conversation namespace. Use a server-owned thread mapping, authenticated sender and stable account namespace. Map different users to distinct principals even if they share a chat room. See [thread isolation](agents.md). Display pending approval separately from successful text. Handle rejected promises with generic messages. Restrict outbound notifications to approved destinations through a messaging service.
 
 ## Website chat and Next.js
 

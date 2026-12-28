@@ -175,6 +175,7 @@ export async function createApi(
       shell.invokeAgent(params.agentId, body.message, {
         ...options,
         conversationId: body.conversationId,
+        conversationScope: "rest",
         approvalId: body.approvalId,
         idempotencyKey: body.idempotencyKey,
       }),

@@ -40,6 +40,8 @@ Every route requires authentication. Each request uses a snapshot of its verifie
 | GET    | /approvals                     | Sanitized review items                                          |
 | POST   | /approvals/:approvalId/resolve | decision of approve or reject                                   |
 
+The chat endpoint accepts conversationId and fixes conversationScope to `rest` on the server. Sending a scope in the body fails validation. A concurrent request to the same remembered thread returns 409. Omit conversationId for a stateless turn.
+
 ## JavaScript fetch
 
 ```js
