@@ -1,5 +1,10 @@
 // Local reference providers use factory-owned state. No credentials or network required.
-import { ShellKitError } from "@shellkit/contracts";
+import {
+  ShellKitError,
+  validateSource,
+  knowledgeSchemas,
+  ensure,
+} from "@shellkit/contracts";
 /**
  * Clone on both boundaries to prevent mutation.
  * @returns {import('@shellkit/contracts').Storage}
@@ -43,16 +48,26 @@ export function mockAI(
  * @param {import('@shellkit/contracts').Source[]} sources - Public and internal documents.
  */
 export function mockKnowledge(sources) {
+  ensure(Array.isArray(sources));
+  const documents = structuredClone(sources);
+  for (const document of documents)
+    validateSource(document, "INVALID_CONFIGURATION");
   /** @type {import('@shellkit/contracts').Knowledge} */
   const service = {
-    search: ({ query, collection }) =>
-      structuredClone(
-        sources.filter(
-          (s) =>
-            s.collection === collection &&
-            s.text.toLowerCase().includes(query.toLowerCase()),
-        ),
-      ),
+    /** Return a bounded copy in fixture order, preserving source metadata. */
+    search({ query, collection, limit = knowledgeSchemas.results.maxItems }) {
+      const needle = query.toLowerCase();
+      const matches = [];
+      for (const document of documents) {
+        if (
+          document.collection === collection &&
+          document.text.toLowerCase().includes(needle)
+        )
+          matches.push(document);
+        if (matches.length >= limit) break;
+      }
+      return structuredClone(matches);
+    },
   };
   return { id: "mock-knowledge", capability: "knowledge.search", service };
 }

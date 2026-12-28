@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added defineKnowledgeProvider and a local example that filters documents by owner.
+- Bound search results to the originally authorized collection. Queries now accept an optional result limit. Blank searches, malformed sources and citation URLs with embedded logins are rejected.
+- Mock knowledge now snapshots and validates fixtures and returns at most 50 matches.
+
 - Keyed retries now reuse a pending review and require the exact approval ID after approval. Event handlers and schedules can pass tool idempotency keys.
 - Tool records include attempt counts. Retries recheck policy and reuse the original input and key within one deadline.
 

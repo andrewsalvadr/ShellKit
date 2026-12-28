@@ -22,7 +22,10 @@ export const contractVersion = "0.1.0";
  * @typedef {{type:'final',text:string}|{type:'tool',tool:string,input:unknown}} Proposal
  * @typedef {{sourceId:string,title:string,collection:string,text:string,score?:number,url?:string,metadata?:object}} Source
  * @typedef {{generate:(prompt:Prompt)=>Proposal|Promise<Proposal>}} AI
- * @typedef {{search:(input:{collection:string,query:string},context:Context)=>Source[]|Promise<Source[]>}} Knowledge
+ * @typedef {{collection:string,query:string,limit?:number}} KnowledgeQuery
+ * @typedef {Pick<Context,"principal"|"agentId"|"collections"|"correlationId"|"signal">} KnowledgeContext
+ * @typedef {{search:(input:KnowledgeQuery,context:Context)=>Source[]|Promise<Source[]>}} Knowledge
+ * @typedef {{id:string,search:(input:KnowledgeQuery,context:KnowledgeContext)=>Source[]|Promise<Source[]>,dispose?:()=>any}} KnowledgeProvider
  * @typedef {{send:(destination:string,text:string,context:Context)=>Promise<{sent:boolean}>}} Messaging
  * @typedef {{run:(action:string,input:unknown,context:Context)=>Promise<unknown>}} Automation
  * @typedef {{request:(endpoint:string,input:object,signal?:AbortSignal)=>Promise<unknown>}} HTTP
@@ -128,6 +131,51 @@ export const identifier = {
   pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
 };
 export const label = { type: "string", minLength: 1, maxLength: 16000 };
+// The query and result shapes are shared by the reference tool and fixture providers.
+const nonblank = { ...label, pattern: "\\S" };
+const sourceSchema = fields(
+  {
+    sourceId: identifier,
+    title: nonblank,
+    text: nonblank,
+    collection: identifier,
+    score: { type: "number" },
+    url: label,
+    metadata: { type: "object" },
+  },
+  ["sourceId", "title", "text", "collection"],
+);
+const maxMatches = 50;
+export const knowledgeSchemas = {
+  query: fields(
+    {
+      query: nonblank,
+      collection: identifier,
+      limit: { type: "integer", minimum: 1, maximum: maxMatches },
+    },
+    ["query", "collection"],
+  ),
+  results: { type: "array", items: sourceSchema, maxItems: maxMatches },
+};
+const checkSource = validator(sourceSchema);
+
+/**
+ * Check source fields and reject citation links that contain credentials or
+ * non-web schemes. A valid URL is still untrusted and is never fetched here.
+ * @param {Source} source - One provider result or fixture.
+ * @param {string} [code] - Error category for this boundary.
+ */
+export function validateSource(source, code = "INVALID_OUTPUT") {
+  checkSource(source, code);
+  if (source.url === undefined) return;
+  ensure(
+    /^https?:\/\/[^\s\\]+$/i.test(source.url) && URL.canParse(source.url),
+    code,
+  );
+  const url = new URL(source.url);
+  ensure(!url.username && !url.password, code);
+}
+
 const positive = { type: "integer", minimum: 1, maximum: 2147483647 };
 const names = { type: "array", items: identifier, uniqueItems: true };
 const requires = {

@@ -161,7 +161,7 @@ Retrieval-augmented generation gives the model reference passages. Use retrieval
 Approved documents -> collection -> mock retrieval -> authorized search tool -> model
 ```
 
-Run `node examples/multiple-agents.js` for a customer restricted to public text and a business profile with additional access. [Knowledge guide](docs/knowledge-and-rag.md)
+Run `node examples/multiple-agents.js` for a customer restricted to public text and a business profile with additional access. Try [swapping the mock for a local document repository](examples/custom-knowledge-provider.js) with `node examples/custom-knowledge-provider.js`. See the [knowledge guide](docs/knowledge-and-rag.md).
 
 ## Event-driven automation
 

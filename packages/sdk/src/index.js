@@ -41,3 +41,38 @@ export function defineAgent(agent) {
   checks.agent(agent);
   return agent;
 }
+
+/**
+ * Bind a knowledge implementation to the standard capability. Give the callback
+ * only the authorization and cancellation data it needs, without the tool's services.
+ * @param {import('@shellkit/contracts').KnowledgeProvider} provider - Trusted search implementation.
+ * @returns {import('@shellkit/contracts').Adapter & {service:import('@shellkit/contracts').Knowledge}} Register with registerAdapter.
+ */
+export function defineKnowledgeProvider(provider) {
+  checks.id(provider?.id);
+  const { id, search, dispose } = provider;
+  ensure(
+    typeof search === "function" &&
+      (dispose === undefined || typeof dispose === "function"),
+  );
+  return {
+    id,
+    capability: "knowledge.search",
+    service: {
+      /** Pass through the effective identity and original cancellation signal. */
+      search(
+        input,
+        { principal, agentId, collections, correlationId, signal },
+      ) {
+        return search.call(provider, input, {
+          principal: structuredClone(principal),
+          agentId,
+          collections: [...collections],
+          correlationId,
+          signal,
+        });
+      },
+    },
+    dispose: dispose?.bind(provider),
+  };
+}

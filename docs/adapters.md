@@ -5,11 +5,13 @@ Bind a trusted object with `shell.registerAdapter({id, capability, service, disp
 | Interface  | Call                                                         | Return                                          |
 | ---------- | ------------------------------------------------------------ | ----------------------------------------------- |
 | AI         | generate({instructions,messages,tools,results,model,signal}) | {type:"final",text} or {type:"tool",tool,input} |
-| Knowledge  | search({collection,query},context)                           | Array of Source objects                         |
+| Knowledge  | search({collection,query,limit?},context)                    | Array of Source objects                         |
 | Messaging  | send(destination,text,context)                               | Promise of {sent:boolean}                       |
 | Automation | run(action,input,context)                                    | Promise of normalized data                      |
 | HTTP       | request(endpoint,input,signal)                               | Promise of JSON data                            |
 | Storage    | get, set, delete                                             | Synchronous values, injected at creation        |
+
+Use [defineKnowledgeProvider](knowledge-and-rag.md) for a typed search callback with identity and cancellation context. The reference tool checks collection access and validates returned sources.
 
 A service is intentionally narrow. Restrict workflow names, message destinations and API paths inside the service. Validate both directions. Reject unsupported features explicitly. Convert transient provider failure to ShellKitError with code PROVIDER_ERROR. Use a separate error for permanent refusals. Only configured tools retry. Do not return raw SDK objects or include headers in thrown messages.
 

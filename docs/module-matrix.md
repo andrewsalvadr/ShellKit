@@ -39,6 +39,10 @@ All tool calls need `tools.execute`. Each row adds its own requirements.
 2. Expect `reporting requires records.read`. This is the missing connection. Register the service by capability and validate again.
 3. Run the example. The first provider returns one row and the second returns two. Both hosts record direct, event and timer calls.
 
+## Swap a knowledge provider
+
+Run [the handbook example](../examples/custom-knowledge-provider.js) with `node examples/custom-knowledge-provider.js`. The same tool works with a fixture and a repository that filters drafts by owner. Run `node --test tests/knowledge.test.js` to check that mixed collections are rejected before results reach the model or HTTP client.
+
 ## Try a broken replacement
 
 In the [event host](../examples/event-driven.js), temporarily replace the first provider with `{ list: [] }`. Start the example again. The records.read capability exists, but the value of list is an array. Expect INVALID_CAPABILITY before any timers start. Restore `{ list: () => [1] }` and rerun. The report should count one record.
