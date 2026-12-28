@@ -39,6 +39,12 @@ All tool calls need `tools.execute`. Each row adds its own requirements.
 2. Expect `reporting requires records.read`. This is the missing connection. Register the service by capability and validate again.
 3. Run the example. The first provider returns one row and the second returns two. Both hosts record direct, event and timer calls.
 
+## Try a broken replacement
+
+In the [event host](../examples/event-driven.js), temporarily replace the first provider with `{ list: [] }`. Start the example again. The records.read capability exists, but the value of list is an array. Expect INVALID_CAPABILITY before any timers start. Restore `{ list: () => [1] }` and rerun. The report should count one record.
+
+See [method requirements](modules.md) and run `node --test tests/registration.test.js` to check this behavior without editing the example.
+
 ## What scales here?
 
 Adding a capability means adding a provider and a registration in the host. The core has no growing switch statement for business features. Registries use maps for lookup. Event dispatch still scans handlers, histories copy a bounded list on write and local duplicate sets grow. Multiple processes need coordinated storage, leases and job ownership before they can safely share work. These examples prove composability only.

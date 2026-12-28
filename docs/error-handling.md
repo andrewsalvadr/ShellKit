@@ -6,6 +6,7 @@ Catch ShellKitError and branch on code. Validation diagnostics are for trusted d
 | ---------------------------------------- | ----------------------------------------------------------------------------- |
 | INVALID_CONFIGURATION                    | Required fields, exact keys, version, schema and interval                     |
 | MISSING_CAPABILITY                       | Compare the reported consumer with the matrix and adapter capability          |
+| INVALID_CAPABILITY                       | Check whether the named provider implements the method declared in requires   |
 | TOOL_NOT_FOUND                           | Disabled module or wrong dotted ID                                            |
 | PERMISSION_DENIED                        | Caller, agent, collection and host policy                                     |
 | INVALID_INPUT or INVALID_OUTPUT          | Required keys, types, unexpected fields and provider mapping                  |

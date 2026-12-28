@@ -7,8 +7,8 @@ export const reporting = defineModule({
   name: "Demo reporting",
   version: "0.1.0",
   requires: [
-    { capability: "records.read" },
-    { capability: "messaging.send", optional: true },
+    { capability: "records.read", methods: ["list"] },
+    { capability: "messaging.send", methods: ["send"], optional: true },
   ],
   provides: ["reporting.generate"],
   tools: [

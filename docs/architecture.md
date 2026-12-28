@@ -2,7 +2,7 @@
 
 The host constructs createShellKit(options), registers trusted definitions with registerModule, registerTool, registerAdapter, registerChannel and registerAgent, then calls validate(), initialize() and start(). stop() drains work and disposes resources. Rebuild to change registration. Registries, approvals, timers and duplicate protection belong to one instance.
 
-- A module supplies id, name, version and optional requires, provides, tools, events, eventHandlers, schedules and lifecycle hooks. Requirements name a capability and may be optional. Resolve dependencies before startup. Each capability has one owner. Bind concrete services through adapters or expose module operations through tools.
+- A module supplies id, name, version and optional requires, provides, tools, events, eventHandlers, schedules and lifecycle hooks. Requirements name a capability, may specify required methods and may be optional. Resolve dependencies before startup. Each capability has one owner. Bind concrete services through adapters or expose module operations through tools.
 - Tools have a namespaced id, name, description, inputSchema, requiredPermissions, sideEffect and handler(input, context). Context exposes declared services and the effective identity. Handler results may have an outputSchema. The host calls executeTool(id, input, options).
 - invokeAgent(id, message, options) supplies instructions, scoped history, filtered tool definitions and actual tool results to an AI adapter. Its generate method proposes a tool and input or returns text. All proposals go through the tool executor.
 - dispatch(event, options) runs registered handlers in order. Scheduled tasks use intervalMs and a configured service principal. Both receive a limited context for subsequent work.

@@ -42,7 +42,7 @@ try {
       id: "finance",
       name: "Company records",
       version: "0.1.0",
-      requires: [{ capability: "revenue.read" }],
+      requires: [{ capability: "revenue.read", methods: ["request"] }],
       tools: [
         {
           id: "company.revenue",

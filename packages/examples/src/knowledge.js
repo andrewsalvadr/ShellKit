@@ -21,7 +21,7 @@ export const knowledgeSearch = defineTool({
   outputSchema: { type: "array", items: source, maxItems: 50 },
   sideEffect: "read-only",
   requiredPermissions: ["knowledge.search"],
-  requires: [{ capability: "knowledge.search" }],
+  requires: [{ capability: "knowledge.search", methods: ["search"] }],
   /**
    * Prevent a model from selecting an unauthorized collection.
    * @param {any} input - Query.

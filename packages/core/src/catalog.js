@@ -1,5 +1,6 @@
 // Build a complete plan before running any plugin code. Failed validation leaves no live hooks.
 import { checks, ensure, validator } from "@shellkit/contracts";
+import { copyModule, copyOperation } from "./definitions.js";
 import { defineTool, defineModule, defineAgent } from "@shellkit/sdk";
 
 /**
@@ -34,6 +35,7 @@ export function catalog(configuration) {
       operations = new Map(),
       owners = new Map(),
       services = new Map(),
+      requiredMethods = new Map(),
       events = new Map(),
       handlers = new Map(),
       tasks = new Map(),
@@ -42,7 +44,6 @@ export function catalog(configuration) {
       ensure(modules.has(id), "MODULE_NOT_FOUND", id);
     for (const adapter of adapters.values()) {
       add(owners, adapter.capability, adapter);
-      services.set(adapter.capability, adapter.service);
     }
     /**
      * Compile both contracts once per operation.
@@ -89,20 +90,57 @@ export function catalog(configuration) {
       if (order.has(item)) return;
       ensure(!visiting.has(item), "DEPENDENCY_CYCLE", item.id);
       visiting.add(item);
-      for (const { capability, optional } of item.requires ?? []) {
+      for (const { capability, optional, methods = [] } of item.requires ??
+        []) {
         const provider = owners.get(capability);
         ensure(
           provider || optional,
           "MISSING_CAPABILITY",
           item.id + " requires " + capability,
         );
-        if (provider && active.get(provider.id) === provider) visit(provider);
+        if (!provider) continue;
+        if (methods.length) {
+          const checksForService = requiredMethods.get(capability) ?? [];
+          checksForService.push({ consumer: item.id, methods });
+          requiredMethods.set(capability, checksForService);
+        }
+        if (active.get(provider.id) === provider) visit(provider);
       }
       visiting.delete(item);
       order.add(item);
     }
     for (const module of active.values()) visit(module);
     for (const tool of operations.values()) visit(tool);
+    /**
+     * Check each consumer's method requirements as soon as its provider exists.
+     * Adapter objects exist at validation time. Module exports arrive during setup.
+     * @param {string} capability - Declared service name.
+     * @param {any} service - Injected implementation or capability marker.
+     */
+    function bindService(capability, service) {
+      for (const { consumer, methods } of requiredMethods.get(capability) ??
+        []) {
+        for (const method of methods) {
+          const implementation = service?.[method];
+          // Inherited class methods are valid. Built-in Object methods are not a service contract.
+          ensure(
+            typeof implementation === "function" &&
+              implementation !== Object.prototype[method],
+            "INVALID_CAPABILITY",
+            consumer +
+              " requires " +
+              method +
+              "() on " +
+              capability +
+              " from " +
+              owners.get(capability).id,
+          );
+        }
+      }
+      services.set(capability, service);
+    }
+    for (const adapter of adapters.values())
+      bindService(adapter.capability, adapter.service);
     for (const handler of handlers.values())
       ensure(events.has(handler.type), "EVENT_NOT_FOUND", handler.type);
     for (const agent of agents.values()) {
@@ -145,7 +183,7 @@ export function catalog(configuration) {
       handlers,
       tasks,
       owners,
-      services,
+      bindService,
       context,
       order: [...order].filter((item) => active.get(item.id) === item),
     };
@@ -157,14 +195,14 @@ export function catalog(configuration) {
      * @param {import('@shellkit/contracts').Module} module - Trusted definition.
      */
     registerModule(module) {
-      add(modules, module.id, defineModule(module));
+      add(modules, module.id, copyModule(defineModule(module)));
     },
     /**
      * Register a standalone operation.
      * @param {import('@shellkit/contracts').Tool} tool - Trusted definition.
      */
     registerTool(tool) {
-      add(tools, tool.id, defineTool(tool));
+      add(tools, tool.id, copyOperation(defineTool(tool)));
     },
     /**
      * Snapshot access rules.

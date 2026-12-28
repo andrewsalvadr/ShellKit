@@ -113,7 +113,7 @@ export function createShellKit(settings = {}) {
         cleanup.push(() => module.dispose?.());
         const provided = await module.setup?.(plan.context(module));
         for (const key of module.provides ?? [])
-          plan.services.set(
+          plan.bindService(
             key,
             provided && Object.hasOwn(provided, key) ? provided[key] : true,
           );

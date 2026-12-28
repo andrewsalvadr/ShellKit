@@ -4,7 +4,7 @@ export const contractVersion = "0.1.0";
 /**
  * @typedef {{id:string,permissions:string[]}} Principal
  * @typedef {{principal:Principal,signal?:AbortSignal,correlationId?:string,conversationId?:string,approvalId?:string,idempotencyKey?:string}} Options
- * @typedef {{capability:string,optional?:boolean}} Requirement
+ * @typedef {{capability:string,optional?:boolean,methods?:string[]}} Requirement
  * @typedef {{dependencies:Record<string,any>,config:Record<string,any>}} Services
  * @typedef {Services & {principal:Principal,signal:AbortSignal,agentId?:string,collections:string[],correlationId:string,idempotencyKey?:string}} Context
  * @typedef {{status:'succeeded'|'awaiting_approval',executionId:string,correlationId:string,output?:any,approvalId?:string}} Result
@@ -93,9 +93,14 @@ const positive = { type: "integer", minimum: 1, maximum: 2147483647 };
 const names = { type: "array", items: identifier, uniqueItems: true };
 const requires = {
   type: "array",
-  items: fields({ capability: identifier, optional: { type: "boolean" } }, [
-    "capability",
-  ]),
+  items: fields(
+    {
+      capability: identifier,
+      optional: { type: "boolean" },
+      methods: { ...names, minItems: 1 },
+    },
+    ["capability"],
+  ),
 };
 const flag = { type: "boolean" },
   object = { type: "object" };
