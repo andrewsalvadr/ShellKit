@@ -4,6 +4,7 @@ import { createShellKit } from "@shellkit/core";
 import { fields, label } from "@shellkit/contracts";
 import { defineTool, defineModule } from "@shellkit/sdk";
 import { calculator } from "@shellkit/examples";
+
 const welcome = defineTool({
   id: "welcome.show",
   name: "Welcome",
@@ -15,6 +16,7 @@ const welcome = defineTool({
   /** Return the message that this host configured. */
   handler: (_input, { config }) => ({ message: config.message }),
 });
+
 const module = defineModule({
   id: "welcome",
   name: "Welcome",
@@ -22,6 +24,7 @@ const module = defineModule({
   configSchema: fields({ message: label }),
   tools: [welcome],
 });
+
 for (const enabled of [true, false]) {
   const shell = createShellKit({
     configuration: {
@@ -31,6 +34,7 @@ for (const enabled of [true, false]) {
       },
     },
   });
+
   shell.registerModule(module);
   shell.registerModule(calculator);
   await shell.start();
@@ -38,6 +42,7 @@ for (const enabled of [true, false]) {
     id: "visitor",
     permissions: ["tools.execute", "welcome.read"],
   };
+
   const result = await shell.executeTool("welcome.show", {}, { principal });
   assert.equal(result.output.message, "Welcome!");
   assert.equal(shell.inspect().tools.includes("calculator.add"), enabled);

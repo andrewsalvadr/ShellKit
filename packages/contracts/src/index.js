@@ -1,6 +1,8 @@
 // Shared types, data checks and errors. Every other package builds on this one.
 import { Ajv } from "ajv";
+
 export const contractVersion = "0.1.0";
+
 /**
  * @typedef {{id:string,permissions:string[]}} Principal
  * @typedef {{principal:Principal,signal?:AbortSignal,correlationId?:string,conversationId?:string,conversationScope?:string,approvalId?:string,idempotencyKey?:string}} Options
@@ -51,6 +53,7 @@ export class ShellKitError extends Error {
     this.code = code;
   }
 }
+
 // Only these framework categories can appear in history or transport responses.
 // An extension's own code can contain private upstream identifiers.
 const publicCodes = new Set([
@@ -103,6 +106,7 @@ export function publicErrorCode(error) {
 export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
   if (!valid) throw new ShellKitError(code, detail);
 }
+
 /**
  * Name a block for an error message, even if its ID is missing.
  * @param {string} kind - Block type.
@@ -112,6 +116,7 @@ export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
 export function blockName(kind, block) {
   return typeof block?.id === "string" ? kind + " " + block.id : kind;
 }
+
 /**
  * Run a check and put the block's name in front of its error message. Without
  * the name, it is hard to find which block is wrong.
@@ -136,6 +141,7 @@ const patterns = {
   toolId: "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$",
   version: "^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$",
 };
+
 /** @type {Record<string,string>} */
 const patternHints = {
   [patterns.identifier]:
@@ -143,6 +149,7 @@ const patternHints = {
   [patterns.toolId]: "use a dotted ID, such as math.double",
   [patterns.version]: "use three numbers, such as 0.1.0",
 };
+
 /**
  * Turn one schema error into a helpful sentence. It adds the unexpected field
  * or the allowed values, which the schema library leaves out.
@@ -155,10 +162,12 @@ function describe({ instancePath, message, params }) {
     params.propertyName ??
     patternHints[params.pattern] ??
     params.allowedValues?.join(", ");
+
   return [instancePath, message, detail && "(" + detail + ")"]
     .filter(Boolean)
     .join(" ");
 }
+
 /**
  * Prepare a reusable check from a JSON Schema. Preparing it once is faster
  * than doing it for every call.
@@ -172,6 +181,7 @@ export function validator(schema) {
       ownProperties: true,
       addUsedSchema: false,
     }).compile(schema);
+
     return (value, code = "INVALID_CONFIGURATION") =>
       ensure(check(value), code, check.errors?.map(describe).join(", "));
   } catch (error) {
@@ -181,6 +191,7 @@ export function validator(schema) {
     );
   }
 }
+
 /**
  * Describe an object with these fields. All fields are required unless you
  * list the required ones, and unknown fields are refused.
@@ -191,13 +202,16 @@ export function validator(schema) {
 export function fields(properties, required = Object.keys(properties)) {
   return { type: "object", properties, required, additionalProperties: false };
 }
+
 export const identifier = {
   type: "string",
   pattern: patterns.identifier,
 };
+
 export const label = { type: "string", minLength: 1, maxLength: 16000 };
 // The query and result shapes are shared by the reference tool and fixture providers.
 const nonblank = { ...label, pattern: "\\S" };
+
 const sourceSchema = fields(
   {
     sourceId: identifier,
@@ -210,7 +224,9 @@ const sourceSchema = fields(
   },
   ["sourceId", "title", "text", "collection"],
 );
+
 const maxMatches = 50;
+
 export const knowledgeSchemas = {
   query: fields(
     {
@@ -222,6 +238,7 @@ export const knowledgeSchemas = {
   ),
   results: { type: "array", items: sourceSchema, maxItems: maxMatches },
 };
+
 const checkSource = validator(sourceSchema);
 
 /**
@@ -237,12 +254,14 @@ export function validateSource(source, code = "INVALID_OUTPUT") {
     /^https?:\/\/[^\s\\]+$/i.test(source.url) && URL.canParse(source.url),
     code,
   );
+
   const url = new URL(source.url);
   ensure(!url.username && !url.password, code);
 }
 
 const positive = { type: "integer", minimum: 1, maximum: 2147483647 };
 const names = { type: "array", items: identifier, uniqueItems: true };
+
 const requires = {
   type: "array",
   items: fields(
@@ -254,15 +273,19 @@ const requires = {
     ["capability"],
   ),
 };
+
 const flag = { type: "boolean" },
   object = { type: "object" };
+
 const principal = fields({ id: identifier, permissions: names });
+
 // Turn a registered block on or off by ID.
 const switches = {
   type: "object",
   propertyNames: identifier,
   additionalProperties: fields({ enabled: flag }, []),
 };
+
 export const checks = {
   principal: validator(principal),
   id: validator(identifier),

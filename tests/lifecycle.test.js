@@ -5,6 +5,7 @@ import { createShellKit } from "@shellkit/core";
 import { fields } from "@shellkit/contracts";
 
 const manifest = { id: "feature", name: "Feature", version: "0.1.0" };
+
 const principal = {
   id: "worker",
   permissions: ["tools.execute", "feature.read", "schedules.run"],
@@ -35,6 +36,7 @@ test("concurrent stop drains admitted work once and rejects new work", async () 
     ],
     dispose: () => calls.push("disposed"),
   });
+
   await shell.start();
   const active = shell.executeTool("feature.read", {}, { principal });
   await entered.promise;
@@ -43,6 +45,7 @@ test("concurrent stop drains admitted work once and rejects new work", async () 
   await assert.rejects(shell.executeTool("feature.read", {}, { principal }), {
     code: "NOT_RUNNING",
   });
+
   assert.deepEqual(calls, []);
   gate.resolve();
   assert.equal((await active).output, 1);
@@ -50,6 +53,7 @@ test("concurrent stop drains admitted work once and rejects new work", async () 
     (await stopping).map((r) => r.status),
     ["fulfilled", "fulfilled"],
   );
+
   await shell.stop();
   assert.deepEqual(calls, ["finished", "disposed"]);
 });
@@ -64,28 +68,33 @@ for (const phase of ["module", "channel"]) {
       const entered = Promise.withResolvers(),
         release = Promise.withResolvers(),
         calls = [];
+
       /** Wait until the test allows the step to finish. */
       const block = async () => {
         entered.resolve();
         await release.promise;
         calls.push("settled");
       };
+
       shell.registerModule({
         ...manifest,
         setup: phase === "module" ? block : undefined,
         dispose: () => calls.push("module"),
       });
+
       shell.registerChannel({
         id: "first",
         identify: () => principal,
         setup: block,
         dispose: () => calls.push("channel"),
       });
+
       shell.registerChannel({
         id: "later",
         identify: () => principal,
         setup: () => calls.push("unexpected"),
       });
+
       const boot = shell.start();
       await entered.promise;
       const results = Promise.allSettled([boot, shell.stop(), shell.stop()]);
@@ -112,6 +121,7 @@ test("rollback preserves the startup error and all cleanup failures in reverse o
   const original = Error("channel setup"),
     releaseChannel = Error("channel dispose"),
     releaseModule = Error("module dispose");
+
   const calls = [];
   shell.registerAdapter({
     id: "service",
@@ -119,6 +129,7 @@ test("rollback preserves the startup error and all cleanup failures in reverse o
     service: {},
     dispose: () => calls.push("adapter"),
   });
+
   shell.registerModule({
     ...manifest,
     dispose() {
@@ -126,22 +137,26 @@ test("rollback preserves the startup error and all cleanup failures in reverse o
       throw releaseModule;
     },
   });
+
   shell.registerChannel({
     id: "inbox",
     identify: () => principal,
     setup() {
       throw original;
     },
+
     async dispose() {
       calls.push("channel");
       throw releaseChannel;
     },
   });
+
   await assert.rejects(shell.start(), (error) => {
     assert.equal(error.cause, original);
     assert.deepEqual(error.errors, [original, releaseChannel, releaseModule]);
     return true;
   });
+
   assert.equal(shell.health().state, "stopped");
   await shell.stop();
   assert.deepEqual(calls, ["channel", "module", "adapter"]);
@@ -156,6 +171,7 @@ test("a failed timer registration cancels previously acquired timers before disp
       return () => calls.push(ms);
     },
   };
+
   const shell = createShellKit({ clock });
   shell.registerModule({
     ...manifest,
@@ -167,6 +183,7 @@ test("a failed timer registration cancels previously acquired timers before disp
     })),
     dispose: () => calls.push("module"),
   });
+
   await assert.rejects(shell.start(), /clock failed/);
   assert.deepEqual(calls, [20, 10, "module"]);
   assert.equal(shell.health().state, "stopped");
@@ -183,20 +200,24 @@ test("shutdown waits for identity lookup before closing the channel", async () =
     setup(callback) {
       receive = callback;
     },
+
     async identify() {
       entered.resolve();
       await release.promise;
       calls.push("identified");
       return principal;
     },
+
     dispose: () => calls.push("closed"),
   });
+
   await shell.start();
   const message = receive({
     agentId: "demo",
     externalId: "sender",
     message: "hello",
   });
+
   await entered.promise;
   const stopping = shell.stop();
   await Promise.resolve();
@@ -215,6 +236,7 @@ test("a validation failure can be corrected before explicit initialization", asy
     setup: () => calls.push("setup"),
     dispose: () => calls.push("disposed"),
   });
+
   await assert.rejects(shell.start(), { code: "MISSING_CAPABILITY" });
   assert.equal(shell.health().state, "created");
   shell.registerAdapter({
@@ -222,6 +244,7 @@ test("a validation failure can be corrected before explicit initialization", asy
     capability: "feature.service",
     service: {},
   });
+
   await shell.initialize();
   assert.equal(shell.health().state, "initialized");
   await shell.start();
@@ -243,10 +266,12 @@ test("overlapping shutdown calls report the same cleanup failure and never dispo
       throw failure;
     },
   });
+
   const [first, second] = await Promise.allSettled([
     shell.stop(),
     shell.stop(),
   ]);
+
   assert.equal(first.status, "rejected");
   assert.equal(second.status, "rejected");
   assert.equal(first.reason, second.reason);
@@ -260,6 +285,7 @@ test("invalid clock cancellation handles fail at startup and trigger rollback", 
   const shell = createShellKit({
     clock: { now: () => 0, every: () => undefined },
   });
+
   let disposed = false;
   shell.registerModule({
     ...manifest,
@@ -268,10 +294,12 @@ test("invalid clock cancellation handles fail at startup and trigger rollback", 
       disposed = true;
     },
   });
+
   await assert.rejects(
     shell.start(),
     /clock.every must return a cancellation function/,
   );
+
   assert.equal(disposed, true);
   assert.equal(shell.health().state, "stopped");
 });
@@ -285,10 +313,12 @@ test("two start attempts cannot initialize a module twice", async () => {
       count++;
     },
   });
+
   const [first, second] = await Promise.allSettled([
     shell.start(),
     shell.start(),
   ]);
+
   assert.equal(first.status, "fulfilled");
   assert.equal(second.reason.code, "INVALID_STATE");
   assert.equal(count, 1);

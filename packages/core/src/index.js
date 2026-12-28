@@ -8,8 +8,10 @@ import { checkSettings } from "./diagnostics.js";
 import { authorize, recorder } from "./execution.js";
 import { guardStorage, historyLog } from "./storage.js";
 import { toolEngine } from "./tools.js";
+
 export { authorize };
 export { ShellKitError } from "@shellkit/contracts";
+
 /**
  * @typedef {import('@shellkit/contracts').Options} Options
  * @typedef {import('@shellkit/contracts').Principal} Principal
@@ -29,6 +31,7 @@ function caller(options) {
     "PERMISSION_DENIED",
     "pass the verified caller as { principal: { id, permissions } }",
   );
+
   const {
     principal,
     signal,
@@ -38,6 +41,7 @@ function caller(options) {
     conversationScope,
     idempotencyKey,
   } = options;
+
   explain("principal", () => checks.principal(principal, "PERMISSION_DENIED"));
   return {
     principal: structuredClone(principal),
@@ -69,10 +73,12 @@ export function createShellKit(settings = {}) {
       "configuration: unknown timezone. Use a name such as Europe/London",
     );
   }
+
   const registry = catalog(configuration);
   const storage = guardStorage(settings.storage ?? new Map());
   const retention = configuration.retention ?? 500;
   const { clock } = settings;
+
   /** @type {any} */
   const env = {
     ...settings,
@@ -84,6 +90,7 @@ export function createShellKit(settings = {}) {
       retention,
       onError: settings.onHistoryError,
     }),
+
     /** Read the current time and refuse a value that is not a usable number. */
     now() {
       const time = clock ? clock.now() : Date.now();
@@ -92,9 +99,11 @@ export function createShellKit(settings = {}) {
         "INVALID_CONFIGURATION",
         "clock.now must return milliseconds",
       );
+
       return time;
     },
   };
+
   Object.assign(env, recorder(env));
   const tools = toolEngine(env);
   const invoke = orchestration(env, tools.execute);
@@ -102,6 +111,7 @@ export function createShellKit(settings = {}) {
   const { mutable, onDispose, initialize, start, stop, health, running } =
     lifecycle(env, registry, invoke, events.schedule);
   env.running = running;
+
   /**
    * Check that all enabled blocks fit together without starting anything.
    * Returns the names of the available capabilities.
@@ -110,6 +120,7 @@ export function createShellKit(settings = {}) {
     mutable();
     return [...registry.build().owners.keys()];
   }
+
   /** Stop a call that arrives before start() or after stop(), and explain why. */
   function ready() {
     ensure(
@@ -120,6 +131,7 @@ export function createShellKit(settings = {}) {
         ". It accepts work only after await shell.start() and before stop()",
     );
   }
+
   return {
     validate,
     initialize,
@@ -133,6 +145,7 @@ export function createShellKit(settings = {}) {
       mutable();
       registry.registerModule(item);
     },
+
     /**
      * Add a single tool that does not belong to a module.
      * @param {import('@shellkit/contracts').Tool} item - Tool definition.
@@ -141,6 +154,7 @@ export function createShellKit(settings = {}) {
       mutable();
       registry.registerTool(item);
     },
+
     /**
      * Add an adapter, which connects an outside service such as an AI model.
      * Its dispose function runs when the runtime stops.
@@ -151,6 +165,7 @@ export function createShellKit(settings = {}) {
       registry.registerAdapter(item);
       onDispose(() => item.dispose?.());
     },
+
     /**
      * Add an agent profile with its instructions, tools and permissions.
      * @param {import('@shellkit/contracts').Agent} item - Agent definition.
@@ -159,6 +174,7 @@ export function createShellKit(settings = {}) {
       mutable();
       registry.registerAgent(item);
     },
+
     /**
      * Add a channel, which receives messages and returns replies.
      * @param {import('@shellkit/contracts').Channel} item - Channel definition.
@@ -167,6 +183,7 @@ export function createShellKit(settings = {}) {
       mutable();
       registry.registerChannel(item);
     },
+
     /**
      * List the IDs of the enabled blocks. Instructions and credentials are
      * left out.
@@ -190,6 +207,7 @@ export function createShellKit(settings = {}) {
         ]),
       );
     },
+
     /**
      * Show which block supplies what another block needs. Filter by provider
      * to see what would stop working before you remove a block.
@@ -199,6 +217,7 @@ export function createShellKit(settings = {}) {
       const plan = env.plan ?? registry.build();
       return structuredClone(plan.connections);
     },
+
     /** Report lifecycle state without configuration details. */
     health,
     /**
@@ -212,6 +231,7 @@ export function createShellKit(settings = {}) {
       ready();
       return tools.execute(id, input, caller(options));
     },
+
     /**
      * Send one message to an agent and wait for its reply.
      * @param {string} id - Agent ID.
@@ -223,6 +243,7 @@ export function createShellKit(settings = {}) {
       ready();
       return invoke(id, message, caller(options));
     },
+
     /**
      * Announce that something happened and run every handler that listens for
      * it.
@@ -235,6 +256,7 @@ export function createShellKit(settings = {}) {
       const { principal, signal, correlationId } = caller(options);
       return events.dispatch(event, { principal, signal, correlationId });
     },
+
     /**
      * List finished work, newest first.
      * @param {Principal} principal - Caller who needs the executions.read permission.
@@ -244,6 +266,7 @@ export function createShellKit(settings = {}) {
       authorize(principal, ["executions.read"]);
       return structuredClone(env.history.list());
     },
+
     listApprovals: tools.listApprovals,
     resolveApproval: tools.resolveApproval,
   };

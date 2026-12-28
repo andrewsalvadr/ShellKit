@@ -21,12 +21,13 @@ function eventStatus(outcomes) {
   ]) {
     if (statuses.has(status)) return status;
   }
+
   return statuses.has("duplicate") ? "duplicate" : "succeeded";
 }
 
 /**
  * Create the functions that run events and scheduled tasks.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {import('./execution.js').Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @param {Function} execute - Runs a tool with all checks.
  * @returns Functions to send events and start timers.
  */
@@ -36,7 +37,7 @@ export function automation(env, execute) {
    * declared services, and safe ways to run tools or send events.
    * @param {any} item - Event handler or scheduled task.
    * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
-   * @returns {object} Context for the handler.
+   * @returns {import('@shellkit/contracts').TaskContext} Context for the handler.
    */
   function context(item, scope) {
     return {
@@ -51,11 +52,13 @@ export function automation(env, execute) {
           ...scope,
           idempotencyKey: options?.idempotencyKey,
         }),
+
       /** Send a follow-up event that remembers which event caused it. */
       dispatch: (event) =>
         dispatch({ ...event, causationId: scope.eventId }, scope),
     };
   }
+
   /**
    * Check an event, mark its ID as used, and run the handlers one after
    * another. A repeated ID is reported as a duplicate and runs nothing.
@@ -73,6 +76,7 @@ export function automation(env, execute) {
       "INVALID_INPUT",
       "event",
     );
+
     checks.event(envelope, "INVALID_INPUT");
     return env.record(
       "event",
@@ -88,12 +92,14 @@ export function automation(env, execute) {
           "events.publish",
           "events." + envelope.type,
         ]);
+
         const definition = env.plan.events.get(envelope.type);
         ensure(
           definition,
           "EVENT_NOT_FOUND",
           "no enabled module declares event " + envelope.type,
         );
+
         ensure(
           definition.version === envelope.version,
           "INVALID_INPUT",
@@ -104,6 +110,7 @@ export function automation(env, execute) {
             ", not " +
             envelope.version,
         );
+
         definition.validate(envelope.data, "INVALID_INPUT");
         const depth = (scope.depth ?? 0) + 1;
         ensure(depth <= 8, "EVENT_DEPTH");
@@ -113,6 +120,7 @@ export function automation(env, execute) {
           envelope.type,
           envelope.id,
         ]);
+
         if (env.storage.get(key))
           return { status: "duplicate", eventId: envelope.id };
         env.storage.set(key, true);
@@ -122,6 +130,7 @@ export function automation(env, execute) {
           correlationId: scope.correlationId,
           timestamp: new Date(env.now()).toISOString(),
         };
+
         for (const handler of env.plan.handlers.values()) {
           if (handler.type !== envelope.type) continue;
           const child = {
@@ -130,6 +139,7 @@ export function automation(env, execute) {
             moduleId: handler.owner.id,
             source: envelope.type,
           };
+
           const result = await env.record(
             "handler",
             handler.id,
@@ -139,15 +149,18 @@ export function automation(env, execute) {
                 structuredClone(message),
                 context(handler, current),
               );
+
               if (current.signal) checkSignal(current.signal);
               return { status: action?.status, approvalId: action?.approvalId };
             },
             { isolate: true },
           );
+
           // A caller abort applies to the whole dispatch, unlike a local handler failure.
           if (scope.signal) checkSignal(scope.signal);
           outcomes.push({ id: handler.id, ...result });
         }
+
         return {
           eventId: envelope.id,
           outcomes,
@@ -156,6 +169,7 @@ export function automation(env, execute) {
       },
     );
   }
+
   /**
    * Create the function that a timer calls for one task. If the previous run
    * is still busy, this run is skipped. The same task therefore never runs
@@ -165,25 +179,34 @@ export function automation(env, execute) {
    */
   function ticker(task) {
     let busy = false;
+
     /** Allow the next run. */
     const release = () => {
       busy = false;
     };
+
     return async function tick() {
       if (busy || !env.running()) return;
       busy = true;
       /** @type {Promise<any>|undefined} */
       let handler;
       let settled = false;
-      /** Start the handler and remember when it really finishes. */
+
+      /**
+       * Start the handler and remember when it really finishes.
+       * @param {any} scope - Details of this run.
+       * @param {AbortSignal} [signal] - Stops the handler at its time limit.
+       */
       const start = (scope, signal) => {
         handler = Promise.resolve()
           .then(() => task.handler(context(task, { ...scope, signal })))
           .finally(() => {
             settled = true;
           });
+
         return handler;
       };
+
       try {
         await env.record(
           "schedule",
@@ -200,6 +223,7 @@ export function automation(env, execute) {
                   start(scope, signal),
                 )
               : await start(scope);
+
             return { status: result?.status, approvalId: result?.approvalId };
           },
         );
@@ -211,6 +235,7 @@ export function automation(env, execute) {
       }
     };
   }
+
   /**
    * Start one timer for each scheduled task.
    * @param {Function[]} timers - Receives a function that stops each timer.
@@ -225,6 +250,7 @@ export function automation(env, execute) {
           "INVALID_CONFIGURATION",
           "clock.every must return a cancellation function",
         );
+
         timers.push(cancel);
       } else {
         const timer = setInterval(tick, task.intervalMs);
@@ -232,5 +258,6 @@ export function automation(env, execute) {
       }
     }
   }
+
   return { schedule, dispatch };
 }

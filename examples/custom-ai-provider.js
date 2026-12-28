@@ -26,11 +26,13 @@ function fakeModel({ prompt, functions, answers }) {
   const [a, b] = prompt.match(/\d+/g).map(Number);
   return { kind: "call", name: functions[0].name, arguments: { a, b } };
 }
+
 const server = createServer(async (request, response) => {
   if (request.headers.authorization !== "Bearer " + token) {
     response.writeHead(401).end();
     return;
   }
+
   let body = "";
   for await (const chunk of request) body += chunk;
   response.setHeader("content-type", "application/json");
@@ -58,6 +60,7 @@ function companyModel(baseURL) {
       },
     },
   });
+
   return defineAIProvider({
     id: "company-model",
     /**
@@ -69,6 +72,7 @@ function companyModel(baseURL) {
       const names = new Map(
         tools.map(({ id }) => [id.replaceAll(".", "_"), id]),
       );
+
       /** @type {any} */
       const reply = await http.request(
         "reply",
@@ -82,6 +86,7 @@ function companyModel(baseURL) {
         },
         signal,
       );
+
       if (reply.kind === "text") return { type: "final", text: reply.content };
       const tool = names.get(reply.name);
       // Never guess what an unknown reply meant. ShellKit reports PROVIDER_ERROR.
@@ -94,6 +99,7 @@ function companyModel(baseURL) {
 }
 
 const permissions = ["tools.execute", "calculator.execute"];
+
 const principal = {
   id: "owner",
   permissions: [...permissions, "agents.invoke", "agents.helper"],
@@ -115,28 +121,33 @@ async function startHost(provider) {
     allowedTools: ["calculator.add"],
     permissions,
   });
+
   await shell.start();
   return shell;
 }
 
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
+
 try {
   const address = server.address();
   assert(address && typeof address !== "string");
   const shell = await startHost(
     companyModel("http://127.0.0.1:" + address.port),
   );
+
   try {
     const reply = await shell.invokeAgent("helper", "Add 19 and 23", {
       principal,
     });
+
     assert.equal(reply.text, "The sum is 42");
     console.log("Company model:", reply.text, "| tool calls:", reply.toolCalls);
     await assert.rejects(
       shell.invokeAgent("helper", "Say nonsense", { principal }),
       { code: "PROVIDER_ERROR" },
     );
+
     console.log("Unknown model reply: PROVIDER_ERROR, no tool ran");
   } finally {
     await shell.stop();
@@ -146,6 +157,7 @@ try {
   const other = await startHost(
     mockAI([{ type: "final", text: "Hello from the replacement" }]),
   );
+
   const { text } = await other.invokeAgent("helper", "Hi", { principal });
   console.log("Mock provider:", text);
   await other.stop();

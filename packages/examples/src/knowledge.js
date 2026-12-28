@@ -23,6 +23,7 @@ async function search(input, context) {
       (!agentId || collections.includes(collection)),
     "PERMISSION_DENIED",
   );
+
   let rows;
   try {
     rows = await dependencies["knowledge.search"].search({ ...input }, context);
@@ -34,6 +35,7 @@ async function search(input, context) {
       { cause: error },
     );
   }
+
   ensure(Array.isArray(rows) && rows.length <= limit, "INVALID_OUTPUT");
   let results;
   try {
@@ -41,10 +43,12 @@ async function search(input, context) {
   } catch {
     throw new ShellKitError("INVALID_OUTPUT");
   }
+
   for (const source of results) {
     validateSource(source);
     ensure(source.collection === collection, "INVALID_OUTPUT");
   }
+
   return results;
 }
 

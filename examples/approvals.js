@@ -3,18 +3,23 @@ import assert from "node:assert/strict";
 import { createShellKit } from "@shellkit/core";
 import { reporting } from "@shellkit/examples";
 import { mockMessaging, mockAI } from "@shellkit/testing";
+
 const shell = createShellKit({
   configuration: { requireIndependentReviewer: true },
   summarize: () => ({ destination: "demo", message: "Report ready" }),
 });
+
 const mock = mockMessaging();
 shell.registerAdapter(mock);
+
 shell.registerAdapter({
   id: "records",
   capability: "records.read",
   service: { list: () => [] },
 });
+
 shell.registerModule(reporting);
+
 shell.registerAdapter(
   mockAI(({ results }) =>
     results.length
@@ -22,7 +27,9 @@ shell.registerAdapter(
       : { type: "tool", tool: "reporting.notify", input: {} },
   ),
 );
+
 const permissions = ["tools.execute", "reporting.notify"];
+
 shell.registerAgent({
   id: "sender",
   name: "Sender",
@@ -31,16 +38,20 @@ shell.registerAgent({
   allowedTools: ["reporting.notify"],
   aiProvider: "mock-ai",
 });
+
 await shell.start();
+
 try {
   const principal = {
     id: "user",
     permissions: [...permissions, "agents.invoke", "agents.sender"],
   };
+
   const reviewer = { id: "reviewer", permissions: ["approvals.resolve"] };
   const { approvalId } = await shell.invokeAgent("sender", "Send", {
     principal,
   });
+
   assert(approvalId);
   assert.equal(mock.outbox.length, 0);
   console.log(shell.listApprovals(reviewer));
@@ -49,6 +60,7 @@ try {
     principal,
     approvalId,
   });
+
   assert.equal(mock.outbox.length, 1);
   console.log("Mock delivery", result.text);
 } finally {

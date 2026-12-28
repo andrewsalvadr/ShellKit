@@ -4,6 +4,12 @@ import { ensure, fields, identifier, label } from "@shellkit/contracts";
 import * as schemas from "./schemas.js";
 
 /**
+ * Work done by one route. It receives the checked request, the logged-in caller
+ * and the open reply.
+ * @typedef {(request:any,caller:{principal:import('@shellkit/contracts').Principal,correlationId:string},reply:import('fastify').FastifyReply)=>unknown} Handle
+ */
+
+/**
  * Cancel a chat turn when the client disconnects, so no more model calls are
  * paid for.
  * @param {import('fastify').FastifyReply} reply - Reply to the client.
@@ -14,6 +20,7 @@ function disconnectSignal(reply) {
   reply.raw.once("close", () => {
     if (!reply.raw.writableFinished) controller.abort();
   });
+
   return controller.signal;
 }
 
@@ -31,7 +38,7 @@ export function registerRoutes(app, shell, identify) {
    * @param {'GET'|'POST'} method - HTTP method.
    * @param {string} path - Path after /api/v1/.
    * @param {{summary:string,data:object,params?:object,body?:object,querystring?:object}} schema - Shape of the request and of the reply data.
-   * @param {Function} handle - Does the work for this route.
+   * @param {Handle} handle - Does the work for this route.
    */
   function route(method, path, { data, ...schema }, handle) {
     app.route({
@@ -44,6 +51,7 @@ export function registerRoutes(app, shell, identify) {
           principal: identify(request),
           correlationId: request.id,
         };
+
         return {
           correlationId: request.id,
           data: await handle(request, caller, reply),
@@ -58,6 +66,7 @@ export function registerRoutes(app, shell, identify) {
     { summary: "Read the runtime state", data: schemas.health },
     () => shell.health(),
   );
+
   for (const key of ["modules", "agents", "tools"])
     route(
       "GET",
@@ -88,6 +97,7 @@ export function registerRoutes(app, shell, identify) {
         idempotencyKey: body.idempotencyKey,
       }),
   );
+
   route(
     "POST",
     "agents/:agentId/chat",
@@ -109,6 +119,7 @@ export function registerRoutes(app, shell, identify) {
         idempotencyKey: body.idempotencyKey,
       }),
   );
+
   route(
     "POST",
     "events",
@@ -144,6 +155,7 @@ export function registerRoutes(app, shell, identify) {
       return shell.history(principal).slice(offset, offset + limit);
     },
   );
+
   route(
     "GET",
     "executions/:executionId",
@@ -156,16 +168,19 @@ export function registerRoutes(app, shell, identify) {
       const entry = shell
         .history(principal)
         .find((item) => item.executionId === params.executionId);
+
       ensure(entry, "EXECUTION_NOT_FOUND");
       return entry;
     },
   );
+
   route(
     "GET",
     "approvals",
     { summary: "List sanitized review requests", data: schemas.approvals },
     (_request, { principal }) => shell.listApprovals(principal),
   );
+
   route(
     "POST",
     "approvals/:approvalId/resolve",

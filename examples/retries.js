@@ -7,7 +7,9 @@ const shell = createShellKit({
   configuration: { requireIndependentReviewer: true },
   summarize: (_id, input) => ({ destination: "demo", message: input.message }),
 });
+
 const outbox = new Map();
+
 shell.registerTool({
   id: "demo.notify",
   name: "Notify",
@@ -24,18 +26,22 @@ shell.registerTool({
       outbox.set(idempotencyKey, message);
       throw new ShellKitError("PROVIDER_ERROR", "Simulated lost response");
     }
+
     return { sent: true };
   },
 });
 
 const principal = { id: "sender", permissions: ["tools.execute", "demo.send"] };
+
 const reviewer = {
   id: "reviewer",
   permissions: ["approvals.resolve", "executions.read"],
 };
+
 const input = { message: "Demo reminder" };
 const request = { principal, idempotencyKey: "reminder-42" };
 await shell.start();
+
 try {
   const first = await shell.executeTool("demo.notify", input, request);
   const repeated = await shell.executeTool("demo.notify", input, request);
@@ -52,6 +58,7 @@ try {
   await assert.rejects(shell.executeTool("demo.notify", input, approved), {
     code: "DUPLICATE_ACTION",
   });
+
   console.log("Mock reminder: one approval, two attempts, one delivery.");
 } finally {
   await shell.stop();

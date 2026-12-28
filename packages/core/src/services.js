@@ -22,6 +22,7 @@ export function serviceRegistry(owners) {
       checks.push({ consumer, methods });
       requiredMethods.set(capability, checks);
     },
+
     /**
      * Store a service after checking that it has every expected function.
      * Adapters are checked before startup. Services created by a module are
@@ -37,7 +38,7 @@ export function serviceRegistry(owners) {
           // Inherited class methods are valid. Built-in Object methods are not a service contract.
           ensure(
             typeof implementation === "function" &&
-              implementation !== Object.prototype[method],
+              implementation !== /** @type {any} */ (Object.prototype)[method],
             "INVALID_CAPABILITY",
             consumer +
               " requires " +
@@ -49,8 +50,10 @@ export function serviceRegistry(owners) {
           );
         }
       }
+
       services.set(capability, service);
     },
+
     /**
      * Give a block its settings and only the services it asked for.
      * @param {any} item - Module, tool, event handler or scheduled task.
@@ -62,6 +65,7 @@ export function serviceRegistry(owners) {
         ...(item.owner?.requires ?? []),
         ...(item.requires ?? []),
       ];
+
       return {
         config: structuredClone(owner.config ?? {}),
         dependencies: Object.fromEntries(

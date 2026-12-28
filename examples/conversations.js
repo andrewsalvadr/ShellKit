@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { createShellKit } from "@shellkit/core";
 import { mockAI } from "@shellkit/testing";
+
 const shell = createShellKit();
+
 const principal = {
   id: "local",
   permissions: ["agents.invoke", "agents.guide"],
@@ -19,6 +21,7 @@ shell.registerAdapter(
     };
   }),
 );
+
 shell.registerAgent({
   id: "guide",
   name: "Guide",
@@ -41,11 +44,13 @@ async function ask(conversationScope, message) {
     conversationScope,
     conversationId: "thread-1",
   });
+
   console.log(conversationScope, reply.text);
   return reply.text;
 }
 
 await shell.start();
+
 try {
   assert.equal(await ask("dashboard", "Show my report"), "New conversation");
   assert.equal(await ask("inbox", "Open my messages"), "New conversation");
@@ -53,6 +58,7 @@ try {
     await ask("dashboard", "What did I ask?"),
     "Previous message: Show my report",
   );
+
   assert.equal(
     await ask("inbox", "What did I ask?"),
     "Previous message: Open my messages",

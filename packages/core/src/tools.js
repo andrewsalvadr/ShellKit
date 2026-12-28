@@ -7,7 +7,7 @@ import { approvalQueue } from "./approvals.js";
  * Ask the host's own policy whether this exact action is allowed. It runs
  * before every attempt, because access may change between retries. Only an
  * exact true counts as permission.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {import('./execution.js').Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @param {string} id - Tool ID.
  * @param {unknown} input - Checked arguments.
  * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
@@ -21,6 +21,7 @@ async function checkPolicy(env, id, input, scope, signal) {
     tool: id,
     input: structuredClone(input),
   });
+
   checkSignal(signal);
   ensure(
     allowed === true,
@@ -32,7 +33,7 @@ async function checkPolicy(env, id, input, scope, signal) {
 /**
  * Create the one place where tools run. Direct calls, agents, events and
  * schedules all pass through it, so none of them can skip a check.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {import('./execution.js').Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @returns Functions to run tools and handle approvals.
  */
 export function toolEngine(env) {
@@ -55,6 +56,7 @@ export function toolEngine(env) {
         const approvalId = claim(tool, args, scope);
         if (approvalId) return { status: "awaiting_approval", approvalId };
       }
+
       const context = {
         ...env.plan.services.context(tool),
         principal: structuredClone(scope.principal),
@@ -64,6 +66,7 @@ export function toolEngine(env) {
         correlationId: scope.correlationId,
         idempotencyKey: scope.idempotencyKey,
       };
+
       let output;
       scope.recordAttempt();
       try {
@@ -76,8 +79,10 @@ export function toolEngine(env) {
           error.code === "PROVIDER_ERROR"
         )
           continue;
+
         throw error;
       }
+
       checkSignal(signal);
       tool.output?.(output, "INVALID_OUTPUT");
       return { output: copyData(output, "INVALID_OUTPUT", "tool output") };
@@ -108,18 +113,21 @@ export function toolEngine(env) {
             "PERMISSION_DENIED",
             "agent " + agent.id + " does not list " + id + " in allowedTools",
           );
+
         authorize(principal, ["tools.execute"], agent?.id);
         ensure(
           tool,
           "TOOL_NOT_FOUND",
           "no enabled module or registerTool call provides " + id,
         );
+
         authorize(principal, tool.requiredPermissions, agent?.id);
         tool.validate(args, "INVALID_INPUT");
         if (idempotencyKey !== undefined || tool.idempotent)
           explain("idempotencyKey", () =>
             checks.id(idempotencyKey, "INVALID_INPUT"),
           );
+
         if (approvalId !== undefined) checks.id(approvalId, "INVALID_INPUT");
         return bounded(scope.signal, tool.timeoutMs ?? 10000, (signal) =>
           run(tool, args, scope, signal),
@@ -127,5 +135,6 @@ export function toolEngine(env) {
       },
     );
   }
+
   return { execute, listApprovals, resolveApproval };
 }

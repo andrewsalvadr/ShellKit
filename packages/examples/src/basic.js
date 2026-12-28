@@ -1,6 +1,7 @@
 // Two very small modules, greeter and calculator. Start here to see how a module is written.
 import { fields, label } from "@shellkit/contracts";
 import { defineModule } from "@shellkit/sdk";
+
 export const greeter = defineModule({
   id: "greeter",
   name: "Greeter",
@@ -19,7 +20,9 @@ export const greeter = defineModule({
     },
   ],
 });
+
 const number = { type: "number" };
+
 export const calculator = defineModule({
   id: "calculator",
   name: "Calculator",

@@ -2,6 +2,7 @@
 import { publicErrorCode } from "@shellkit/contracts";
 import { defineAgent } from "@shellkit/sdk";
 import { createInterface } from "node:readline";
+
 export { calculator, greeter } from "./basic.js";
 export { knowledgeSearch } from "./knowledge.js";
 export { reporting } from "./reporting.js";
@@ -20,6 +21,7 @@ export const customer = defineAgent({
     "knowledge.public.read",
   ],
 });
+
 export const business = defineAgent({
   id: "business",
   name: "Business",
@@ -50,6 +52,7 @@ export function consoleChannel(
   input = process.stdin,
   write = console.log,
 ) {
+  /** @type {import('node:readline').Interface|undefined} */
   let reader;
   return {
     id: "console",
@@ -76,6 +79,7 @@ export function consoleChannel(
         }
       });
     },
+
     /** Stop reading from the terminal. */
     dispose: () => reader?.close(),
   };

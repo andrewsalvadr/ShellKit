@@ -31,6 +31,7 @@ function prepareConsumer(archives) {
     dependencies: {},
     devDependencies: { typescript, "@types/node": nodeTypes },
   };
+
   for (const { name, filename, integrity } of archives) {
     const target = "node_modules/" + name;
     const workspace = packages[target].resolved;
@@ -43,18 +44,22 @@ function prepareConsumer(archives) {
         delete packages[key];
       }
     }
+
     Object.assign(packages[target], { resolved, integrity });
   }
+
   packages[""] = manifest;
   assert(
     !Object.values(packages).some((entry) => entry.link),
     "Unexpected workspace link",
   );
+
   writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
   writeFileSync(
     join(directory, "package-lock.json"),
     JSON.stringify({ ...lock, name: manifest.name, version: manifest.version }),
   );
+
   copyFileSync("tests/consumer.ts", join(directory, "consumer.ts"));
   copyFileSync("examples/quick-start.js", join(directory, "quick-start.js"));
 }
@@ -67,11 +72,13 @@ try {
       { encoding: "utf8" },
     ),
   );
+
   for (const archive of archives) {
     const paths = archive.files.map((file) => file.path);
     for (const required of ["LICENSE", "src/index.js", "dist/index.d.ts"])
       assert(paths.includes(required), archive.name + " missing " + required);
   }
+
   prepareConsumer(archives);
   const options = { cwd: directory, stdio: "inherit", timeout: 60000 };
   execFileSync(
@@ -79,6 +86,7 @@ try {
     ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
     options,
   );
+
   execFileSync(process.execPath, ["quick-start.js"], options);
   execFileSync(
     process.execPath,
@@ -93,6 +101,7 @@ try {
     ],
     options,
   );
+
   execFileSync(process.execPath, ["consumer.js"], options);
   console.log("Installed and exercised", archives.length, "packed workspaces");
 } finally {

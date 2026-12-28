@@ -1,6 +1,7 @@
 // Print the REST API description (OpenAPI) without starting a server.
 import { createShellKit } from "@shellkit/core";
 import { createApi } from "@shellkit/api";
+
 const shell = createShellKit();
 await shell.start();
 const api = await createApi(shell, { authenticate: () => undefined });

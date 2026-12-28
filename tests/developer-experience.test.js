@@ -26,7 +26,9 @@ const tool = {
   sideEffect: "read-only",
   handler: ({ value }) => value * 2,
 };
+
 const module = { id: "demo", name: "Demo", version: "0.1.0" };
+
 const agent = {
   id: "helper",
   name: "Helper",
@@ -35,6 +37,7 @@ const agent = {
   allowedTools: ["math.double"],
   permissions: ["tools.execute", "math.use"],
 };
+
 const caller = {
   id: "dev",
   permissions: ["tools.execute", "math.use", "agents.invoke", "agents.helper"],
@@ -56,10 +59,12 @@ async function host(t, { handler, permissions, generate, settings } = {}) {
         (() => ({ type: "tool", tool: tool.id, input: { value: 1 } })),
     }),
   );
+
   shell.registerAgent({
     ...agent,
     permissions: permissions ?? agent.permissions,
   });
+
   await shell.start();
   t.after(() => shell.stop());
   return shell;
@@ -72,6 +77,7 @@ test("definition helpers name the block and the field to fix", () => {
     principal: caller,
     handler: "run",
   };
+
   for (const [define, message] of [
     [
       () => defineTool({ ...tool, handler: "x" }),
@@ -146,6 +152,7 @@ test("HTTP settings explain each rejected value without printing a login", () =>
     baseURL: "https://api.example.com",
     endpoints: { list: { method: "GET", path: "/orders", schema } },
   };
+
   assert.ok(httpService(valid));
   for (const [change, message] of [
     [{ baseURL: "api.example.com" }, /^baseURL must be a complete URL/],
@@ -167,6 +174,7 @@ test("HTTP settings explain each rejected value without printing a login", () =>
       code: "INVALID_CONFIGURATION",
       message,
     });
+
   assert.throws(
     () => httpService({ ...valid, baseURL: "https://me:hunter2@example.com" }),
     (error) => !String(error.message).includes("hunter2"),
@@ -183,10 +191,12 @@ test("a denied call names the missing grant and who needs it", async (t) => {
     shell.executeTool(tool.id, { value: 1 }, as(["tools.execute"])),
     denied("the caller needs permission math.use"),
   );
+
   await assert.rejects(
     shell.invokeAgent("helper", "Double", as(["agents.invoke"])),
     denied("the caller needs permission agents.helper"),
   );
+
   // The caller has math.use, but the profile does not.
   await assert.rejects(
     shell.invokeAgent("helper", "Double", { principal: caller }),
@@ -194,10 +204,12 @@ test("a denied call names the missing grant and who needs it", async (t) => {
       "permission math.use must be granted to both the caller and agent helper",
     ),
   );
+
   await assert.rejects(
     shell.executeTool(tool.id, { value: 1 }),
     denied(/^pass the verified caller/),
   );
+
   const guarded = await host(t, { settings: { policy: () => false } });
   await assert.rejects(
     guarded.executeTool(tool.id, { value: 1 }, { principal: caller }),
@@ -215,11 +227,13 @@ test("lifecycle mistakes describe the next step", async () => {
     shell.dispatch({ type: "order.created", data: {} }, options),
     early,
   );
+
   await shell.start();
   assert.throws(() => shell.registerTool(tool), {
     code: "REGISTRATION_CLOSED",
     message: /Register and validate blocks before start/,
   });
+
   await shell.stop();
   await assert.rejects(shell.start(), {
     code: "INVALID_STATE",
@@ -229,10 +243,12 @@ test("lifecycle mistakes describe the next step", async () => {
 
 test("trusted code can read the original failure while clients see only a code", async (t) => {
   const original = Error("private database host");
+
   /** Fail with the original error. */
   const fail = () => {
     throw original;
   };
+
   const options = { principal: caller };
   const broken = await host(t, { handler: fail });
   const failure = {
@@ -240,10 +256,12 @@ test("trusted code can read the original failure while clients see only a code",
     message: "tool math.double threw an error. See cause",
     cause: original,
   };
+
   await assert.rejects(
     broken.executeTool(tool.id, { value: 1 }, options),
     failure,
   );
+
   await assert.rejects(
     broken.invokeAgent("helper", "Double", options),
     failure,
@@ -254,6 +272,7 @@ test("trusted code can read the original failure while clients see only a code",
     code: "PROVIDER_ERROR",
     cause: original,
   });
+
   const confused = await host(t, { generate: () => "Twelve" });
   await assert.rejects(confused.invokeAgent("helper", "Double", options), {
     code: "PROVIDER_ERROR",
@@ -267,6 +286,7 @@ test("trusted code can read the original failure while clients see only a code",
     url: "/api/v1/tools/math.double/execute",
     payload: { input: { value: 1 } },
   });
+
   assert.deepEqual(response.json().error, { code: "INTERNAL_ERROR" });
   assert.doesNotMatch(response.body, /private/);
   const auditor = { id: "auditor", permissions: ["executions.read"] };
@@ -290,6 +310,7 @@ test("connection and search failures keep their cause for trusted code", async (
     allowPrivate: true,
     endpoints: { list: { method: "GET", path: "/", schema: fields({}) } },
   });
+
   await assert.rejects(http.request("list", {}), (error) => {
     assert.equal(error.code, "PROVIDER_ERROR");
     assert.equal(error.message, "request to endpoint list failed. See cause");
@@ -308,12 +329,14 @@ test("connection and search failures keep their cause for trusted code", async (
       },
     }),
   );
+
   await shell.start();
   t.after(() => shell.stop());
   const principal = {
     id: "reader",
     permissions: ["tools.execute", "knowledge.search", "knowledge.public.read"],
   };
+
   await assert.rejects(
     shell.executeTool(
       "knowledge.search",
@@ -332,10 +355,12 @@ test("an AI provider keeps its own state and closes with the host", async () => 
     generate() {
       return { type: "final", text: "reply " + ++this.replies };
     },
+
     dispose() {
       this.closed = true;
     },
   };
+
   const adapter = defineAIProvider(service);
   assert.equal(adapter.capability, "ai.stateful");
   const shell = createShellKit();
@@ -360,6 +385,7 @@ test("every package shares the version of the extension contract", () => {
       repository,
       dependencies = {},
     } = read("packages/" + name + "/package.json");
+
     assert.equal(version, contractVersion, name);
     assert.ok(description, name + " needs a description");
     assert.equal(license, "MIT");

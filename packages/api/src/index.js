@@ -9,6 +9,7 @@ import { authorize } from "@shellkit/core";
 import { ensure } from "@shellkit/contracts";
 import { describeError, fail } from "./errors.js";
 import { registerRoutes } from "./routes.js";
+
 /**
  * @typedef {import('@shellkit/contracts').Principal} Principal
  * @typedef {{authenticate:(header?:string)=>Principal|undefined|Promise<Principal|undefined>,origins?:string[],requestsPerMinute?:number,trustedProxies?:string[]}} ApiSettings
@@ -86,6 +87,7 @@ function checkSettings({
       "trustedProxies must list IP addresses or CIDR ranges",
     ],
   ];
+
   for (const [valid, message] of rules)
     ensure(valid, "INVALID_CONFIGURATION", message);
 }
@@ -145,12 +147,14 @@ export async function createApi(
       security: [{ bearerAuth: [] }],
     },
   });
+
   await app.register(cors, { origin: origins.length ? [...origins] : false });
   await app.register(rateLimit, {
     global: false,
     max: requestsPerMinute,
     timeWindow: 60000,
   });
+
   // Count every request before authentication. Otherwise failed logins and
   // unknown routes would never use up the limit.
   app.addHook("onRequest", app.rateLimit());
@@ -162,6 +166,7 @@ export async function createApi(
     // Body parsing can yield while the host refreshes its account cache.
     users.set(request, structuredClone(principal));
   });
+
   // Refuse new work as soon as closing begins. Fastify limits how long preClose
   // may take, so wait for admitted work and report cleanup errors in onClose.
   /** @type {Promise<void>|undefined} */
@@ -170,14 +175,17 @@ export async function createApi(
     stopping = shell.stop();
     stopping.catch(() => {});
   });
+
   app.addHook("onClose", async () => stopping);
   app.setErrorHandler((error, request, reply) => {
     const { status, code } = describeError(error);
     fail(request, reply, status, code);
   });
+
   app.setNotFoundHandler((request, reply) =>
     fail(request, reply, 404, "NOT_FOUND"),
   );
+
   registerRoutes(app, shell, (request) => users.get(request));
   await app.ready();
   return app;

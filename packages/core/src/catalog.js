@@ -30,6 +30,7 @@ export function catalog(configuration) {
         "INVALID_CONFIGURATION",
         "must be object",
       );
+
       explain("id", () => checks.id(definition.id));
       check(definition);
       ensure(
@@ -55,6 +56,7 @@ export function catalog(configuration) {
       const copy = copyModule(defineModule(module));
       add(modules, copy.id, copy, "module");
     },
+
     /**
      * Check a single tool, copy it and store it.
      * @param {import('@shellkit/contracts').Tool} tool - Tool definition.
@@ -63,6 +65,7 @@ export function catalog(configuration) {
       const copy = copyOperation(defineTool(tool));
       add(tools, copy.id, copy, "tool");
     },
+
     /**
      * Check an agent, copy it and store it. Later changes to the original have
      * no effect.
@@ -72,6 +75,7 @@ export function catalog(configuration) {
       const copy = structuredClone(defineAgent(agent));
       add(agents, copy.id, copy, "agent");
     },
+
     /**
      * Check an adapter and store it.
      * @param {import('@shellkit/contracts').Adapter} adapter - Adapter definition.
@@ -85,8 +89,10 @@ export function catalog(configuration) {
           "service must be an object",
         );
       });
+
       add(adapters, adapter.id, adapter, "adapter");
     },
+
     /**
      * Check a channel and store it. It must be able to say who sent a message.
      * @param {import('@shellkit/contracts').Channel} channel - Channel definition.
@@ -100,6 +106,7 @@ export function catalog(configuration) {
             method + " must be a function",
           );
       });
+
       add(channels, channel.id, channel, "channel");
     },
   };

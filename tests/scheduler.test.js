@@ -9,6 +9,7 @@ const principal = {
   id: "timer",
   permissions: ["schedules.run", "tools.execute", "demo.use"],
 };
+
 const auditor = { id: "auditor", permissions: ["executions.read"] };
 
 /**
@@ -40,6 +41,7 @@ async function scheduled(t, task) {
       disposed = true;
     },
   });
+
   await shell.start();
   t.after(() => shell.stop());
   /** List the recorded results, newest first. */
@@ -70,6 +72,7 @@ test("a deadline ends the run but never lets two handlers overlap", async (t) =>
   let context,
     calls = 0,
     late;
+
   const { clock, statuses } = await scheduled(t, {
     timeoutMs: 5,
     async handler(ctx) {
@@ -85,6 +88,7 @@ test("a deadline ends the run but never lets two handlers overlap", async (t) =>
       }
     },
   });
+
   const first = clock.advance(10);
   await entered.promise;
   t.mock.timers.tick(5);
@@ -112,6 +116,7 @@ test("a deadline lets shutdown finish when a handler never settles", async (t) =
       return new Promise(() => {});
     },
   });
+
   const run = clock.advance(10);
   await entered.promise;
   const stopping = shell.stop();
@@ -132,6 +137,7 @@ test("failures and denied identities are recorded without stopping later ticks",
       return ctx.executeTool("demo.run", {});
     },
   });
+
   await clock.advance(10);
   fail = false;
   await clock.advance(10);
@@ -140,6 +146,7 @@ test("failures and denied identities are recorded without stopping later ticks",
     principal: { id: "timer", permissions: [] },
     handler() {},
   });
+
   await denied.clock.advance(10);
   await denied.clock.advance(10);
   assert.deepEqual(denied.statuses(), ["denied", "denied"]);
@@ -150,30 +157,36 @@ test("a broken clock fails at startup and a corrected clock cannot record negati
     const shell = createShellKit({
       clock: { now: () => time, every: () => () => {} },
     });
+
     await assert.rejects(shell.start(), {
       code: "INVALID_CONFIGURATION",
       message: "clock.now must return milliseconds",
     });
   }
+
   let time = 1000;
   const shell = createShellKit({
     clock: { now: () => (time -= 10), every: () => () => {} },
   });
+
   shell.registerModule({
     id: "demo",
     name: "Demo",
     version: "0.1.0",
     events: [{ type: "demo.event", schema: fields({}) }],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   const publisher = {
     id: "publisher",
     permissions: ["events.publish", "events.demo.event"],
   };
+
   await shell.dispatch(
     { type: "demo.event", data: {} },
     { principal: publisher },
   );
+
   assert.equal(shell.history(auditor)[0].durationMs, 0);
 });

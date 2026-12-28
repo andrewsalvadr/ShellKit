@@ -9,6 +9,7 @@ const count = { type: "integer", minimum: 0 };
 const timestamp = { type: "string", format: "date-time" };
 // Tool output and approval summaries are defined by each registered tool or host.
 const anyValue = {};
+
 const outcome = {
   executionId: identifier,
   correlationId: identifier,
@@ -25,6 +26,7 @@ const outcome = {
     ],
   },
 };
+
 const outcomeKeys = Object.keys(outcome);
 
 export const identifiers = { type: "array", items: identifier };
@@ -102,6 +104,7 @@ export const execution = fields(
     "durationMs",
   ],
 );
+
 export const executions = { type: "array", items: execution };
 
 export const approval = fields(
@@ -130,6 +133,7 @@ export const approval = fields(
     "expiresAt",
   ],
 );
+
 export const approvals = { type: "array", items: approval };
 
 /**

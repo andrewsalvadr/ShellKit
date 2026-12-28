@@ -34,9 +34,11 @@ test("packages import only lower layers and declare every dependency they use", 
         imported.add(dependency);
       }
     }
+
     const internal = [...imported]
       .filter((path) => path.startsWith("@shellkit/"))
       .map((path) => path.split("/")[1]);
+
     for (const layer of internal)
       assert.ok(layers.includes(layer), name + " imports " + layer);
     assert.deepEqual(

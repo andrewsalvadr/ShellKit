@@ -59,6 +59,7 @@ function parseJSON(text, token) {
           (typeof value === "string" && value.includes(token)))
       )
         throw Error("Reflected credential");
+
       return value;
     });
   } catch {
@@ -78,6 +79,7 @@ async function readJSON(response, token) {
     response.destroy();
     throw failure;
   }
+
   const maxBytes = 1024 * 1024;
   const chunks = [];
   let size = 0;
@@ -86,6 +88,7 @@ async function readJSON(response, token) {
     if (size > maxBytes) throw new ShellKitError("INVALID_OUTPUT");
     chunks.push(chunk);
   }
+
   return size ? parseJSON(Buffer.concat(chunks).toString(), token) : null;
 }
 
@@ -101,6 +104,7 @@ function checkRoute(name, route) {
     "INVALID_CONFIGURATION",
     "method must be GET or POST",
   );
+
   // Tool IDs use dots within a segment. Never allow URL dot segments.
   ensure(
     typeof route.path === "string" &&
@@ -109,7 +113,7 @@ function checkRoute(name, route) {
       route.path
         .split("/")
         .every(
-          (segment) =>
+          (/** @type {string} */ segment) =>
             segment === "" ||
             /^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$/.test(segment),
         ),
@@ -137,11 +141,13 @@ export function httpService({
     invalid,
     "baseURL must be a complete URL, such as https://api.example.com",
   );
+
   ensure(
     typeof allowPrivate === "boolean",
     invalid,
     "allowPrivate must be true or false",
   );
+
   // A blank environment variable must not become an unauthenticated client.
   ensure(
     token === undefined ||
@@ -149,11 +155,13 @@ export function httpService({
     invalid,
     "token must be omitted or contain visible ASCII characters",
   );
+
   ensure(
     endpoints && typeof endpoints === "object",
     invalid,
     "endpoints must map names to { method, path, schema }",
   );
+
   const base = new URL(baseURL);
   const host = base.hostname.replace(/^\[|\]$/g, "");
   const local = allowPrivate && ["127.0.0.1", "::1"].includes(host);
@@ -162,31 +170,37 @@ export function httpService({
     invalid,
     "baseURL must use https. Plain http needs allowPrivate and the host 127.0.0.1 or [::1]",
   );
+
   // Do not print the URL here. It may contain the password being rejected.
   ensure(
     !base.username && !base.password && base.href === base.origin + "/",
     invalid,
     "baseURL must be an origin without a login, path or query. Put paths in endpoints",
   );
+
   ensure(
     Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 60000,
     invalid,
     "timeoutMs must be a whole number from 1 to 60000",
   );
+
   if (ipaddr.isValid(host))
     ensure(
       allowPrivate || publicAddress(host),
       invalid,
       "baseURL uses a private address. Set allowPrivate only for a trusted server",
     );
+
   const routes = new Map();
   for (const [name, route] of Object.entries(endpoints)) {
     explain("endpoint " + name, () => checkRoute(name, route));
     const check = explain("endpoint " + name + " schema", () =>
       validator(route.schema),
     );
+
     routes.set(name, { ...route, check });
   }
+
   return {
     /**
      * Send one named request and return its JSON.
@@ -206,8 +220,10 @@ export function httpService({
             ["string", "number", "boolean"].includes(typeof value),
             "INVALID_INPUT",
           );
+
           url.searchParams.set(key, String(value));
         }
+
       const transport = url.protocol === "https:" ? https : http;
       const deadline = AbortSignal.timeout(timeoutMs);
       const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
@@ -239,12 +255,14 @@ export function httpService({
                         " ",
                         4,
                       );
+
                     callback(null, address, family);
                   },
                 ),
             },
             (response) => readJSON(response, token).then(resolve, reject),
           );
+
           req.on("error", reject);
           req.end(post ? JSON.stringify(input) : undefined);
         });

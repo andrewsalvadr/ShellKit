@@ -31,6 +31,7 @@ function enabledBlocks(registered, settings, kind, code) {
       code,
       "configuration names " + kind + " " + id + ", but it is not registered",
     );
+
   return new Map(
     [...registered].filter(
       ([id]) => settingsFor(settings, id).enabled !== false,
@@ -51,6 +52,7 @@ function addTool(plan, tool, owner) {
     validate: validator(tool.inputSchema),
     output: tool.outputSchema && validator(tool.outputSchema),
   };
+
   add(plan.tools, tool.id, compiled, "tool");
 }
 
@@ -66,6 +68,7 @@ function addModule(plan, module, config) {
     explain("module " + module.id + " config", () =>
       validator(configSchema)(config),
     );
+
   const owner = { ...module, config };
   plan.modules.set(module.id, owner);
   for (const capability of module.provides ?? [])
@@ -77,8 +80,10 @@ function addModule(plan, module, config) {
       version: event.version ?? 1,
       validate: explain("event " + event.type, () => validator(event.schema)),
     };
+
     add(plan.events, event.type, definition, "event");
   }
+
   for (const handler of module.eventHandlers ?? [])
     add(plan.handlers, handler.id, { ...handler, owner }, "event handler");
   for (const task of module.schedules ?? [])
@@ -99,6 +104,7 @@ function addProvider(plan, capability, provider) {
     "DUPLICATE_REGISTRATION",
     capability + " is provided by both " + current?.id + " and " + provider.id,
   );
+
   plan.owners.set(capability, provider);
 }
 
@@ -124,6 +130,7 @@ function missingReason(registered, supplies, advice) {
 function resolveRequirements(plan, registered) {
   const visiting = new Set(),
     done = new Set();
+
   /**
    * Check one block after first checking everything it depends on.
    * @param {any} item - Module or tool.
@@ -136,6 +143,7 @@ function resolveRequirements(plan, registered) {
       "DEPENDENCY_CYCLE",
       [...visiting, item].map(({ id }) => id).join(" -> "),
     );
+
     visiting.add(item);
     for (const { capability, optional, methods } of item.requires ?? []) {
       const provider = plan.owners.get(capability);
@@ -152,14 +160,17 @@ function resolveRequirements(plan, registered) {
             "but no adapter or module provides it",
           ),
       );
+
       connect(plan, type, item.id, capability, provider, optional);
       if (!provider) continue;
       plan.services.require(capability, item.id, methods);
       if (plan.modules.get(provider.id) === provider) visit(provider, "module");
     }
+
     visiting.delete(item);
     done.add(item);
   }
+
   for (const module of plan.modules.values()) visit(module, "module");
   for (const tool of plan.tools.values()) visit(tool, "tool");
   return [...done].filter((item) => plan.modules.get(item.id) === item);
@@ -198,10 +209,14 @@ function connectHandlers(plan, registered) {
         ", " +
         missingReason(
           registered,
-          (module) => module.events?.some((item) => item.type === type),
+          (module) =>
+            module.events?.some(
+              (/** @type {any} */ item) => item.type === type,
+            ),
           "but no module declares it",
         ),
     );
+
     connect(plan, "handler", id, type, event?.owner, optional);
     if (!event) plan.handlers.delete(id);
   }
@@ -224,6 +239,7 @@ function connectAgents(plan, registered) {
         aiProvider +
         ", but no adapter with that ID has a generate() method",
     );
+
     connect(plan, "agent", id, provider.capability, provider);
     for (const name of allowedTools) {
       const tool = plan.tools.get(name);
@@ -237,10 +253,12 @@ function connectAgents(plan, registered) {
           ", " +
           missingReason(
             registered,
-            (module) => module.tools?.some((item) => item.id === name),
+            (module) =>
+              module.tools?.some((/** @type {any} */ item) => item.id === name),
             "but no tool with that ID is registered",
           ),
       );
+
       connect(plan, "agent", id, name, tool.owner ?? tool);
     }
   }
@@ -249,13 +267,14 @@ function connectAgents(plan, registered) {
 /**
  * Connect all enabled blocks before any of their code runs. If something is
  * missing, startup stops here and nothing needs to be cleaned up.
- * @param {{modules:Map,tools:Map,agents:Map,channels:Map,adapters:Map}} registered - All registered blocks.
+ * @param {Record<'modules'|'tools'|'agents'|'channels'|'adapters',Map<string,any>>} registered - All registered blocks.
  * @param {any} configuration - Checked host configuration.
  * @returns {any} Plan with all blocks, their setup order and connections.
  */
 export function buildPlan(registered, configuration) {
   const { modules, agents, channels } = configuration;
   const owners = new Map();
+
   /** @type {any} */
   const plan = {
     modules: new Map(),
@@ -280,12 +299,14 @@ export function buildPlan(registered, configuration) {
     services: serviceRegistry(owners),
     connections: [],
   };
+
   const enabled = enabledBlocks(
     registered.modules,
     modules,
     "module",
     "MODULE_NOT_FOUND",
   );
+
   for (const adapter of registered.adapters.values())
     addProvider(plan, adapter.capability, adapter);
   for (const tool of registered.tools.values()) addTool(plan, tool);

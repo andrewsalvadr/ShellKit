@@ -71,6 +71,7 @@ export function describeError(error) {
     Object.hasOwn(frameworkCodes, error.code)
   )
     return { status: frameworkCodes[error.code], code: error.code };
+
   const status = Number(error?.statusCode);
   if (Object.hasOwn(transportCodes, status))
     return { status, code: transportCodes[status] };

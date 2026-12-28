@@ -26,6 +26,7 @@ const write = (id, calls) => ({
   sideEffect: "internal-write",
   handler: () => void calls.push(id),
 });
+
 const profile = {
   name: "Writer",
   instructions: "Propose the write.",
@@ -41,6 +42,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
     configuration: { requireIndependentReviewer: true },
     summarize: (tool, { target }) => ({ tool, target }),
   });
+
   for (const id of ["demo.first", "demo.second"])
     shell.registerTool(write(id, calls));
   shell.registerAdapter(
@@ -50,6 +52,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
         : { type: "tool", tool: "demo.first", input },
     ),
   );
+
   for (const id of ["one", "two"]) shell.registerAgent({ ...profile, id });
   await shell.start();
   t.after(() => shell.stop());
@@ -64,6 +67,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
       ],
     },
   };
+
   const reviewer = { id: "reviewer", permissions: ["approvals.resolve"] };
   const mismatch = { code: "APPROVAL_MISMATCH" };
 
@@ -72,6 +76,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
     tool: "demo.first",
     target: "record-1",
   });
+
   shell.resolveApproval(approvalId, "approve", reviewer);
   const approved = { ...options, approvalId };
   await assert.rejects(shell.invokeAgent("two", "Write", approved), mismatch);
@@ -89,6 +94,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
     }),
     mismatch,
   );
+
   assert.deepEqual(calls, []);
 
   // The refused attempts did not use up the review.
@@ -96,6 +102,7 @@ test("an approval is valid only for the reviewed tool and agent", async (t) => {
     (await shell.invokeAgent("one", "Write", approved)).text,
     "done",
   );
+
   assert.deepEqual(calls, ["demo.first"]);
 });
 
@@ -111,19 +118,23 @@ test("publishing needs the grant for that exact event type", async (t) => {
       { id: "count", type: "order.created", handler: () => void received++ },
     ],
   });
+
   await shell.start();
   t.after(() => shell.stop());
+
   /** Send the event with only these permissions. */
   const publish = (permissions) =>
     shell.dispatch(
       { type: "order.created", data: {} },
       { principal: { id: "publisher", permissions } },
     );
+
   await assert.rejects(publish(["events.publish"]), denied);
   await assert.rejects(
     publish(["events.publish", "events.order.deleted"]),
     denied,
   );
+
   await assert.rejects(publish(["events.order.created"]), denied);
   assert.equal(received, 0);
   await publish(["events.publish", "events.order.created"]);
@@ -153,6 +164,7 @@ test("an agent cannot search a collection missing from its profile", async (t) =
       },
     ]),
   );
+
   shell.registerAdapter(
     mockAI(({ results }) =>
       results.length
@@ -164,27 +176,32 @@ test("an agent cannot search a collection missing from its profile", async (t) =
           },
     ),
   );
+
   const permissions = [
     "tools.execute",
     "knowledge.search",
     "knowledge.internal.read",
   ];
+
   const agent = {
     ...profile,
     allowedTools: ["knowledge.search"],
     permissions,
   };
+
   // Both profiles hold the read grant. Only the collection list differs.
   shell.registerAgent({
     ...agent,
     id: "one",
     knowledgeCollections: ["public"],
   });
+
   shell.registerAgent({
     ...agent,
     id: "two",
     knowledgeCollections: ["internal"],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   const options = {
@@ -198,6 +215,7 @@ test("an agent cannot search a collection missing from its profile", async (t) =
       ],
     },
   };
+
   await assert.rejects(shell.invokeAgent("one", "Hours?", options), denied);
   assert.equal(
     (await shell.invokeAgent("two", "Hours?", options)).text,
@@ -215,6 +233,7 @@ test("a channel refuses an unknown sender before calling the model", async (t) =
       return { type: "final", text: "hello" };
     }),
   );
+
   shell.registerAgent({ ...profile, id: "one", allowedTools: [] });
   shell.registerChannel({
     id: "inbox",
@@ -224,6 +243,7 @@ test("a channel refuses an unknown sender before calling the model", async (t) =
         : undefined,
     setup: (callback) => void (receive = callback),
   });
+
   await shell.start();
   t.after(() => shell.stop());
   /** Send a channel message as this sender. */
@@ -254,6 +274,7 @@ test("live objects are refused with a clear error at every data boundary", async
     ],
     events: [{ type: "demo.event", schema: {} }],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   const options = {
@@ -267,15 +288,18 @@ test("live objects are refused with a clear error at every data boundary", async
       ],
     },
   };
+
   const live = { callback() {} };
   await assert.rejects(shell.executeTool("demo.read", live, options), {
     code: "INVALID_INPUT",
     message: "tool input must contain only plain data, without functions",
   });
+
   await assert.rejects(
     shell.dispatch({ type: "demo.event", data: live }, options),
     { code: "INVALID_INPUT", message: /^event must contain only plain data/ },
   );
+
   assert.deepEqual(calls, []);
   await assert.rejects(shell.executeTool("demo.read", {}, options), {
     code: "INVALID_OUTPUT",
@@ -289,6 +313,7 @@ test("GET endpoints send simple values and refuse nested ones", async (t) => {
     urls.push(request.url);
     response.end("{}");
   }).listen(0, "127.0.0.1");
+
   await once(server, "listening");
   t.after(() => server.close());
   const client = httpService({
@@ -296,9 +321,11 @@ test("GET endpoints send simple values and refuse nested ones", async (t) => {
     allowPrivate: true,
     endpoints: { find: { method: "GET", path: "/orders", schema: {} } },
   });
+
   await client.request("find", { name: "a&b=c", page: 2, open: true });
   await assert.rejects(client.request("find", { filter: { owner: "x" } }), {
     code: "INVALID_INPUT",
   });
+
   assert.deepEqual(urls, ["/orders?name=a%26b%3Dc&page=2&open=true"]);
 });

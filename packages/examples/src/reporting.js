@@ -1,7 +1,9 @@
 // A reusable report module with tools, an event and a timer. The host supplies the records.
 import { defineModule } from "@shellkit/sdk";
 import { fields } from "@shellkit/contracts";
+
 const empty = fields({});
+
 export const reporting = defineModule({
   id: "reporting",
   name: "Demo reporting",
@@ -58,6 +60,7 @@ export const reporting = defineModule({
         id: "report-clock",
         permissions: ["schedules.run", "tools.execute", "reporting.read"],
       },
+
       /** Create the report once an hour. */
       handler: (ctx) => ctx.executeTool("reporting.generate", {}),
     },

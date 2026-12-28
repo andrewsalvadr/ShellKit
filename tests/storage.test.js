@@ -20,7 +20,9 @@ const principal = {
     "approvals.resolve",
   ],
 };
+
 const options = { principal };
+
 const tool = {
   id: "demo.run",
   name: "Run",
@@ -41,6 +43,7 @@ function jsonStorage(rows = new Map()) {
     set(key, value) {
       rows.set(key, JSON.stringify(value));
     },
+
     delete(key) {
       rows.delete(key);
     },
@@ -62,12 +65,14 @@ async function host(t, settings, changes = {}) {
     tools: [{ ...tool, ...changes }],
     events: [{ type: "demo.event", schema: fields({}) }],
   });
+
   shell.registerAdapter(
     mockAI(({ messages }) => ({
       type: "final",
       text: messages.map((item) => item.text).join("|"),
     })),
   );
+
   shell.registerAgent({
     id: "guide",
     name: "Guide",
@@ -76,6 +81,7 @@ async function host(t, settings, changes = {}) {
     allowedTools: [],
     permissions: [],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   return shell;
@@ -90,6 +96,7 @@ test("losing a history record never changes the outcome of finished work", async
       if (key === "history") throw failure;
     },
   };
+
   const shell = await host(
     t,
     { storage, onHistoryError: (error) => lost.push(error) },
@@ -101,6 +108,7 @@ test("losing a history record never changes the outcome of finished work", async
       },
     },
   );
+
   /** Run the tool and choose whether it fails. */
   const run = (fail) => shell.executeTool(tool.id, { fail }, options);
   assert.equal((await run(false)).output, "done");
@@ -135,6 +143,7 @@ test("without a working callback, lost history warns once and hides the storage 
         },
       },
     });
+
     const warned = once(process, "warning");
     await shell.executeTool(tool.id, {}, options);
     await shell.executeTool(tool.id, {}, options);
@@ -177,6 +186,7 @@ test("asynchronous, unreachable or corrupted storage fails before module setup",
         setup = true;
       },
     });
+
     await assert.rejects(shell.start(), { code, message });
     assert.equal(setup, false);
     assert.equal(shell.health().state, "created");
@@ -189,10 +199,12 @@ test("a claim that cannot be stored stops the work before it starts", async (t) 
   let result = () => {
     throw Error("private host is offline");
   };
+
   const storage = {
     ...jsonStorage(),
     set: (key) => (key === "history" ? undefined : result()),
   };
+
   const shell = await host(t, { storage }, { handler: () => ++calls });
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
@@ -201,18 +213,21 @@ test("a claim that cannot be stored stops the work before it starts", async (t) 
     url: "/api/v1/tools/demo.run/execute",
     payload: { input: {}, idempotencyKey: "one" },
   });
+
   assert.equal(response.statusCode, 503);
   assert.deepEqual(response.json().error, { code: "STORAGE_ERROR" });
   await assert.rejects(
     shell.dispatch({ type: "demo.event", data: {} }, options),
     { code: "STORAGE_ERROR" },
   );
+
   // A write that returns a promise is unfinished, so it cannot count as a claim.
   result = async () => {};
   await assert.rejects(
     shell.executeTool(tool.id, {}, { ...options, idempotencyKey: "two" }),
     { message: "storage.set must be synchronous" },
   );
+
   assert.equal(calls, 0);
 });
 
@@ -232,15 +247,18 @@ test("durable records survive a restart while pending reviews do not", async (t)
     { storage: jsonStorage(rows) },
     { approval: true },
   );
+
   assert.deepEqual(second.history(principal), first.history(principal));
   await assert.rejects(second.executeTool(tool.id, {}, keyed), {
     code: "DUPLICATE_ACTION",
   });
+
   assert.equal((await second.dispatch(event, options)).status, "duplicate");
   assert.equal(
     (await second.invokeAgent("guide", "again", chat)).text,
     "hello|hello|again",
   );
+
   const { approvalId } = await second.executeTool(tool.id, {}, options);
   second.resolveApproval(approvalId, "approve", principal);
   await second.stop();
@@ -250,6 +268,7 @@ test("durable records survive a restart while pending reviews do not", async (t)
     { storage: jsonStorage(rows) },
     { approval: true },
   );
+
   assert.deepEqual(third.listApprovals(principal), []);
   await assert.rejects(
     third.executeTool(tool.id, {}, { ...options, approvalId }),
@@ -264,6 +283,7 @@ test("finished reviews are bounded without reopening a rejected or expired key",
     { clock, configuration: { retention: 2, approvalMs: 10 } },
     { approval: true },
   );
+
   /** Run the tool with extra options. */
   const run = (extra) =>
     shell.executeTool(tool.id, {}, { ...options, ...extra });
@@ -282,6 +302,7 @@ test("finished reviews are bounded without reopening a rejected or expired key",
     await clock.advance(10);
     await run();
   }
+
   const pending = await run();
   const statuses = shell.listApprovals(principal).map((item) => item.status);
   assert.deepEqual(statuses, [
@@ -292,6 +313,7 @@ test("finished reviews are bounded without reopening a rejected or expired key",
     "pending",
     "pending",
   ]);
+
   assert.equal(shell.listApprovals(principal).at(-1).id, pending.approvalId);
   await assert.rejects(run(consumed), { code: "DUPLICATE_ACTION" });
   await assert.rejects(run(rejected), { code: "APPROVAL_INVALID" });

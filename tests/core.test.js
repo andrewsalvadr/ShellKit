@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createShellKit } from "@shellkit/core";
 import { fields } from "@shellkit/contracts";
+
 const principal = {
   id: "user",
   permissions: [
@@ -12,7 +13,9 @@ const principal = {
     "executions.read",
   ],
 };
+
 const options = { principal };
+
 const tool = {
   id: "demo.echo",
   name: "Echo",
@@ -22,7 +25,9 @@ const tool = {
   sideEffect: "read-only",
   handler: (input) => input,
 };
+
 const module = { id: "demo", name: "Example", version: "0.1.0", tools: [tool] };
+
 test("config and registration, omitted modules and independent instances", async () => {
   assert.throws(() => createShellKit({ configuration: { timezone: "bad" } }));
   assert.throws(
@@ -32,15 +37,18 @@ test("config and registration, omitted modules and independent instances", async
       }).validate(),
     { code: "MODULE_NOT_FOUND" },
   );
+
   const a = createShellKit(),
     b = createShellKit({
       configuration: { modules: { demo: { enabled: false } } },
     });
+
   a.registerModule(module);
   b.registerModule(module);
   assert.throws(() => a.registerModule(module), {
     code: "DUPLICATE_REGISTRATION",
   });
+
   assert.throws(() => a.registerTool({}), { code: "INVALID_CONFIGURATION" });
   await a.start();
   await b.start();
@@ -48,17 +56,20 @@ test("config and registration, omitted modules and independent instances", async
   await assert.rejects(b.executeTool(tool.id, {}, options), {
     code: "TOOL_NOT_FOUND",
   });
+
   assert.deepEqual(a.history(principal), []);
   assert.throws(() => a.registerTool(tool));
   await a.stop();
   await b.stop();
 });
+
 test("required config and dependency cycles fail before setup", () => {
   const a = createShellKit();
   a.registerModule({
     ...module,
     configSchema: fields({ key: { type: "string" } }),
   });
+
   assert.throws(a.validate);
   const b = createShellKit();
   b.registerModule({
@@ -66,6 +77,7 @@ test("required config and dependency cycles fail before setup", () => {
     requires: [{ capability: "x" }],
     provides: ["y"],
   });
+
   assert.throws(b.validate, /demo requires x/);
   b.registerModule({
     ...module,
@@ -74,8 +86,10 @@ test("required config and dependency cycles fail before setup", () => {
     requires: [{ capability: "y" }],
     provides: ["x"],
   });
+
   assert.throws(b.validate, { code: "DEPENDENCY_CYCLE" });
 });
+
 test("setup order, optional capability and rollback", async () => {
   const a = createShellKit(),
     seen = [];
@@ -87,6 +101,7 @@ test("setup order, optional capability and rollback", async () => {
       throw Error("rollback");
     },
   });
+
   a.registerModule({
     ...module,
     id: "other",
@@ -95,14 +110,17 @@ test("setup order, optional capability and rollback", async () => {
     setup() {
       return { x: 42 };
     },
+
     dispose() {
       seen.push("disposed");
     },
   });
+
   await assert.rejects(a.start(), /rollback/);
   assert.deepEqual(seen, ["disposed"]);
   assert.equal(a.health().state, "stopped");
 });
+
 test("permissions, schema, failure and output checks", async () => {
   const a = createShellKit();
   a.registerTool(tool);
@@ -114,39 +132,48 @@ test("permissions, schema, failure and output checks", async () => {
       throw Error("secret");
     },
   });
+
   await a.start();
   const input = { text: "hello" };
   assert.deepEqual(
     (await a.executeTool(tool.id, input, options)).output,
     input,
   );
+
   await assert.rejects(a.executeTool(tool.id, {}, options), {
     code: "INVALID_INPUT",
   });
+
   await assert.rejects(
     a.executeTool(tool.id, input, { principal: { id: "u", permissions: [] } }),
     { code: "PERMISSION_DENIED" },
   );
+
   await assert.rejects(a.executeTool("demo.bad", input, options), {
     code: "INVALID_OUTPUT",
   });
+
   await assert.rejects(a.executeTool("demo.fail", input, options), {
     code: "EXECUTION_FAILED",
   });
+
   assert.doesNotMatch(JSON.stringify(a.history(principal)), /hello|secret/);
   await a.stop();
 });
+
 test("approval binding, expiry, rejection, reauthorization and single consumption", async () => {
   let time = 0,
     count = 0;
   const a = createShellKit({
     clock: { now: () => time, every: () => () => {} },
   });
+
   a.registerTool({
     ...tool,
     sideEffect: "internal-write",
     handler: () => ++count,
   });
+
   await a.start();
   /** Run the write tool, with an optional approval ID. */
   const run = (approvalId, text = "one", p = principal) =>
@@ -156,11 +183,13 @@ test("approval binding, expiry, rejection, reauthorization and single consumptio
   assert.throws(() =>
     a.resolveApproval(id, "approve", { id: "guest", permissions: [] }),
   );
+
   a.resolveApproval(id, "approve", principal);
   await assert.rejects(run(id, "two"), { code: "APPROVAL_MISMATCH" });
   await assert.rejects(run(id, "one", { ...principal, permissions: [] }), {
     code: "PERMISSION_DENIED",
   });
+
   await Promise.allSettled([run(id), run(id)]);
   await assert.rejects(run(id), { code: "APPROVAL_INVALID" });
   const rejected = (await run()).approvalId;
@@ -171,15 +200,18 @@ test("approval binding, expiry, rejection, reauthorization and single consumptio
   assert.throws(() => a.resolveApproval(expired, "approve", principal), {
     code: "APPROVAL_EXPIRED",
   });
+
   assert.equal(count, 1);
   await a.stop();
 });
+
 import {
   manualClock,
   memoryStorage,
   mockMessaging,
   mockAutomation,
 } from "@shellkit/testing";
+
 test("events isolate failures, suppress duplicates and bound recursion", async () => {
   const a = createShellKit({ storage: memoryStorage() });
   const event = { type: "demo.event", id: "first", data: { text: "go" } };
@@ -193,6 +225,7 @@ test("events isolate failures, suppress duplicates and bound recursion", async (
       ],
     },
   };
+
   a.registerModule({
     ...module,
     events: [{ type: event.type, schema: tool.inputSchema }],
@@ -216,13 +249,16 @@ test("events isolate failures, suppress duplicates and bound recursion", async (
       },
     ],
   });
+
   await a.start();
   await assert.rejects(a.dispatch(event, options), {
     code: "PERMISSION_DENIED",
   });
+
   await assert.rejects(a.dispatch({ ...event, data: {} }, publisher), {
     code: "INVALID_INPUT",
   });
+
   const result = await a.dispatch(event, publisher);
   assert.equal(result.status, "failed");
   assert.equal(result.outcomes[1].status, "succeeded");
@@ -236,8 +272,10 @@ test("events isolate failures, suppress duplicates and bound recursion", async (
       ).length,
     8,
   );
+
   await a.stop();
 });
+
 test("invalid schedules, non-overlap, drain and timer disposal", async () => {
   const clock = manualClock(),
     a = createShellKit({ clock });
@@ -252,9 +290,11 @@ test("invalid schedules, non-overlap, drain and timer disposal", async () => {
       await barrier.promise;
     },
   };
+
   assert.throws(() =>
     a.registerModule({ ...module, schedules: [{ ...task, intervalMs: 0 }] }),
   );
+
   a.registerModule({ ...module, schedules: [task] });
   await a.start();
   const first = clock.advance(10);
@@ -267,6 +307,7 @@ test("invalid schedules, non-overlap, drain and timer disposal", async () => {
   assert.equal(count, 1);
   assert.equal(a.history(principal)[0].kind, "schedule");
 });
+
 test("mock messaging, workflow and storage isolation", async () => {
   const mock = mockMessaging();
   await mock.service.send("demo", "hello");
@@ -276,11 +317,13 @@ test("mock messaging, workflow and storage isolation", async () => {
   a.set("one", 1);
   assert.equal(memoryStorage().get("one"), undefined);
 });
+
 test("late callbacks lose task privileges and policy denies an otherwise permitted action", async () => {
   let retained;
   const a = createShellKit({
     policy: ({ input }) => input.text !== "restricted",
   });
+
   a.registerModule({
     ...module,
     events: [{ type: "test", schema: fields({}) }],
@@ -294,11 +337,13 @@ test("late callbacks lose task privileges and policy denies an otherwise permitt
       },
     ],
   });
+
   await a.start();
   await assert.rejects(
     a.executeTool(tool.id, { text: "restricted" }, options),
     { code: "PERMISSION_DENIED" },
   );
+
   await a.dispatch(
     { type: "test", data: {} },
     {
@@ -312,11 +357,14 @@ test("late callbacks lose task privileges and policy denies an otherwise permitt
       },
     },
   );
+
   assert.throws(() => retained.executeTool(tool.id, { text: "ok" }), {
     code: "NOT_RUNNING",
   });
+
   await a.stop();
 });
+
 test("adapters close on setup failure and invalid references fail before setup", async () => {
   const a = createShellKit();
   let closed = false;
@@ -328,6 +376,7 @@ test("adapters close on setup failure and invalid references fail before setup",
       closed = true;
     },
   });
+
   a.registerChannel({
     id: "channel",
     identify: () => principal,
@@ -335,6 +384,7 @@ test("adapters close on setup failure and invalid references fail before setup",
       throw Error("bad channel");
     },
   });
+
   await assert.rejects(a.start(), /bad channel/);
   assert.equal(closed, true);
   const b = createShellKit();
@@ -342,5 +392,6 @@ test("adapters close on setup failure and invalid references fail before setup",
     ...module,
     eventHandlers: [{ id: "handler", type: "never", handler() {} }],
   });
+
   assert.throws(b.validate, { code: "EVENT_NOT_FOUND" });
 });

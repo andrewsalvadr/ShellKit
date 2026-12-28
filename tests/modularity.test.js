@@ -27,6 +27,7 @@ const principal = {
     "executions.read",
   ],
 };
+
 const options = { principal };
 
 /**
@@ -58,7 +59,9 @@ function assemble(
   channels.forEach(shell.registerChannel);
   return shell;
 }
+
 const rows = { id: "rows", capability: "records.read", service: { list() {} } };
+
 const assistants = {
   modules: [greeter, calculator],
   tools: [knowledgeSearch],
@@ -75,6 +78,7 @@ test("a scheduled application runs without agents, AI or channels", async (t) =>
     },
     { clock },
   );
+
   await shell.start();
   t.after(() => shell.stop());
   await clock.advance(3600000);
@@ -85,17 +89,20 @@ test("a scheduled application runs without agents, AI or channels", async (t) =>
       ["tool", "succeeded"],
     ],
   );
+
   assert.deepEqual(shell.inspect().agents, []);
 });
 
 test("agents and channels switch off independently of the blocks they use", async (t) => {
   const opened = [];
+
   /** Create a channel that records when it opens. */
   const channel = (id) => ({
     id,
     identify: () => principal,
     setup: () => opened.push(id),
   });
+
   const shell = assemble(
     { ...assistants, channels: [channel("inbox"), channel("website")] },
     {
@@ -106,6 +113,7 @@ test("agents and channels switch off independently of the blocks they use", asyn
       },
     },
   );
+
   await shell.start();
   t.after(() => shell.stop());
   assert.deepEqual(opened, ["website"]);
@@ -115,6 +123,7 @@ test("agents and channels switch off independently of the blocks they use", asyn
     (await shell.invokeAgent("customer", "hello", options)).text,
     "Hello from mock AI",
   );
+
   await assert.rejects(shell.invokeAgent("business", "hello", options), {
     code: "AGENT_NOT_FOUND",
   });
@@ -124,6 +133,7 @@ test("an optional listener follows its event source in and out of the host", asy
   const payments = block("payments", {
     events: [{ type: "payment.received", schema: fields({}) }],
   });
+
   for (const enabled of [true, false]) {
     let received = 0;
     const audit = block("audit", {
@@ -138,16 +148,19 @@ test("an optional listener follows its event source in and out of the host", asy
         },
       ],
     });
+
     const shell = assemble(
       { modules: [audit, payments, calculator] },
       { configuration: { modules: { payments: { enabled } } } },
     );
+
     await shell.start();
     t.after(() => shell.stop());
     const payment = shell.dispatch(
       { type: "payment.received", data: {} },
       options,
     );
+
     if (enabled) assert.equal((await payment).status, "succeeded");
     else await assert.rejects(payment, { code: "EVENT_NOT_FOUND" });
     assert.equal(received, enabled ? 1 : 0);
@@ -156,6 +169,7 @@ test("an optional listener follows its event source in and out of the host", asy
       { a: 1, b: 2 },
       options,
     );
+
     assert.equal(output.result, 3);
   }
 });
@@ -165,12 +179,15 @@ test("configuration mistakes name the block, the cause and the accepted values",
   const off = (section, id) => ({
     configuration: { [section]: { [id]: { enabled: false } } },
   });
+
   const listener = block("audit", {
     eventHandlers: [{ id: "log", type: "payment.received", handler() {} }],
   });
+
   const configured = block("welcome", {
     configSchema: fields({ message: label }),
   });
+
   for (const [blocks, settings, code, message] of [
     [
       assistants,
@@ -247,10 +264,12 @@ test("configuration mistakes name the block, the cause and the accepted values",
   assert.throws(() => shell.registerAgent({ ...business, limit: {} }), {
     message: "agent business: must NOT have additional properties (limit)",
   });
+
   assert.throws(() => shell.registerModule(undefined), {
     code: "INVALID_CONFIGURATION",
     message: "module: must be object",
   });
+
   shell.registerModule(greeter);
   assert.throws(() => shell.registerModule(greeter), {
     code: "DUPLICATE_REGISTRATION",
@@ -264,21 +283,26 @@ test("connections show what depends on a block before it is removed", () => {
     modules: [greeter, calculator, reporting],
     adapters: [...assistants.adapters, rows],
   });
+
   /** List what depends on one block. */
   const dependents = (provider) =>
     shell
       .connections()
       .filter((item) => item.provider === provider)
       .map(({ type, id, needs }) => [type, id, needs]);
+
   assert.deepEqual(dependents("calculator"), [
     ["agent", "business", "calculator.add"],
   ]);
+
   assert.deepEqual(dependents("rows"), [
     ["module", "reporting", "records.read"],
   ]);
+
   assert.deepEqual(dependents("mock-knowledge"), [
     ["tool", "knowledge.search", "knowledge.search"],
   ]);
+
   assert.deepEqual(
     shell.connections().find((item) => item.needs === "messaging.send"),
     {
@@ -289,6 +313,7 @@ test("connections show what depends on a block before it is removed", () => {
       optional: true,
     },
   );
+
   shell.connections().length = 0;
   assert.ok(shell.connections().length);
 });
@@ -302,6 +327,7 @@ test("setup order follows dependencies first and registration order second", asy
       source: { provides: ["x"] },
       alone: {},
     };
+
     const shell = assemble({
       modules: registered.map((id) =>
         block(id, {
@@ -311,12 +337,14 @@ test("setup order follows dependencies first and registration order second", asy
         }),
       ),
     });
+
     await shell.start();
     await shell.stop();
     const order =
       registered === names
         ? ["source", "consumer", "alone"]
         : ["alone", "source", "consumer"];
+
     assert.deepEqual(calls, [
       ...order,
       ...order.toReversed().map((id) => "-" + id),
@@ -338,6 +366,7 @@ test("a block receives only the services it declared", async (t) => {
       }),
     ],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   assert.deepEqual(Object.keys(received), ["records.read", "messaging.send"]);

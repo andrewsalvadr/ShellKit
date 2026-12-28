@@ -9,10 +9,12 @@ import {
   knowledgeSearch,
 } from "@shellkit/examples";
 import { mockKnowledge } from "@shellkit/testing";
+
 const shell = createShellKit();
 shell.registerModule(greeter);
 shell.registerModule(calculator);
 shell.registerTool(knowledgeSearch);
+
 shell.registerAdapter(
   mockKnowledge([
     {
@@ -29,6 +31,7 @@ shell.registerAdapter(
     },
   ]),
 );
+
 /** @type {import('@shellkit/contracts').AI} */
 const service = {
   /** Pretend to be a model. Search first, then repeat what was found. */
@@ -41,10 +44,14 @@ const service = {
           input: { query: "Hours", collection: messages.at(-1)?.text },
         },
 };
+
 shell.registerAdapter({ id: "local", capability: "ai.local", service });
+
 for (const agent of [customer, business])
   shell.registerAgent({ ...agent, aiProvider: "local" });
+
 await shell.start();
+
 const options = {
   principal: {
     id: "owner",
@@ -56,9 +63,11 @@ const options = {
     ],
   },
 };
+
 await assert.rejects(shell.invokeAgent("customer", "internal", options), {
   code: "PERMISSION_DENIED",
 });
+
 console.log((await shell.invokeAgent("customer", "public", options)).text);
 console.log((await shell.invokeAgent("business", "internal", options)).text);
 await shell.stop();

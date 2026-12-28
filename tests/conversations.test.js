@@ -14,12 +14,15 @@ const agent = {
   allowedTools: ["calculator.add"],
   permissions: ["tools.execute", "calculator.execute"],
 };
+
 const principal = {
   id: "person",
   permissions: ["agents.invoke", "agents.helper", ...agent.permissions],
 };
+
 const options = { principal, conversationId: "thread" };
 const reply = { type: "final", text: "ok" };
+
 const proposal = {
   type: "tool",
   tool: "calculator.add",
@@ -45,6 +48,7 @@ async function fixture(
       return respond(prompt);
     }),
   );
+
   for (const channel of channels) shell.registerChannel(channel);
   await shell.start();
   t.after(() => shell.stop());
@@ -63,9 +67,11 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
     identify: () => principal,
     setup: (receive) => receivers.set(id, receive),
   }));
+
   const { shell, prompts, ask } = await fixture(t, { channels });
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
+
   /** Send a message in one conversation. */
   const send = (id, message) =>
     receivers.get(id)({
@@ -74,6 +80,7 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
       conversationId: "thread",
       message,
     });
+
   /** Send a message over REST. */
   const post = (message) =>
     api.inject({
@@ -81,6 +88,7 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
       url: "/api/v1/agents/helper/chat",
       payload: { message, conversationId: "thread" },
     });
+
   await ask("local");
   await send("host", "first channel");
   await send("rest", "second channel");
@@ -91,6 +99,7 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
     ["second channel"],
     ["http"],
   ]);
+
   await send("host", "more");
   await post("again");
   assert.deepEqual(prompts.slice(-2), [
@@ -106,6 +115,7 @@ test("host scopes are validated and cannot be selected through the REST body", a
   await assert.rejects(ask("bad", { conversationScope: "../bad" }), {
     code: "INVALID_INPUT",
   });
+
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
   const result = await api.inject({
@@ -117,6 +127,7 @@ test("host scopes are validated and cannot be selected through the REST body", a
       conversationId: "thread",
     },
   });
+
   assert.equal(result.statusCode, 400);
   assert.deepEqual(prompts, [["private"], ["other"]]);
 });
@@ -130,12 +141,14 @@ test("changed grants discard old turns even if original permissions return", asy
       permissions: [...principal.permissions].reverse(),
     },
   });
+
   await ask("restricted", {
     principal: {
       id: principal.id,
       permissions: ["agents.invoke", "agents.helper"],
     },
   });
+
   await ask("restored");
   assert.deepEqual(prompts, [
     ["first"],
@@ -153,6 +166,7 @@ test("history is bounded in complete pairs and ignores failed provider turns", a
       return reply;
     },
   });
+
   await ask("one");
   await ask("two");
   await assert.rejects(ask("broken"), { code: "PROVIDER_ERROR" });
@@ -194,9 +208,11 @@ test("cancellation releases the thread lock and late provider replies cannot ove
         entered.resolve();
         return late.promise;
       }
+
       return reply;
     },
   });
+
   const blocked = ask("blocked", { signal: controller.signal });
   await entered.promise;
   await assert.rejects(ask("competing"), { code: "CONVERSATION_BUSY" });
@@ -215,11 +231,13 @@ test("no tool runs when there is no iteration left to consume its result", async
     limits: { maxIterations: 1 },
     respond: () => proposal,
   });
+
   await assert.rejects(ask("run"), { code: "ITERATION_LIMIT" });
   const history = shell.history({
     id: "auditor",
     permissions: ["executions.read"],
   });
+
   assert.deepEqual(
     history.map((entry) => entry.kind),
     ["agent"],
@@ -235,10 +253,12 @@ test("a storage adapter returning a different valid thread fails closed", async 
   const target = [...storage.keys()].find(
     (id) => id !== "history" && id !== source,
   );
+
   storage.set(target, storage.get(source));
   await assert.rejects(ask("next", { conversationId: "other" }), {
     code: "INVALID_CONVERSATION",
   });
+
   assert.equal(prompts.length, 2);
 });
 
@@ -249,6 +269,7 @@ test("a pending approval does not enter history until a fresh approved turn succ
     ...calculator,
     tools: [{ ...calculator.tools[0], approval: true }],
   });
+
   shell.registerAgent(agent);
   shell.registerAdapter(
     mockAI(({ messages, results }) => {
@@ -259,6 +280,7 @@ test("a pending approval does not enter history until a fresh approved turn succ
         : proposal;
     }),
   );
+
   await shell.start();
   t.after(() => shell.stop());
   const pending = await shell.invokeAgent(agent.id, "first request", options);
@@ -267,10 +289,12 @@ test("a pending approval does not enter history until a fresh approved turn succ
     id: "reviewer",
     permissions: ["approvals.resolve"],
   });
+
   const completed = await shell.invokeAgent(agent.id, "approved request", {
     ...options,
     approvalId: pending.approvalId,
   });
+
   assert.equal(completed.text, "5");
   await shell.invokeAgent(agent.id, "follow up", options);
   assert.deepEqual(seen.at(-1), ["approved request", "5", "follow up"]);
@@ -286,6 +310,7 @@ test("the provider receives actual results but no further tools when either budg
         return prompt.results.length ? reply : proposal;
       },
     });
+
     assert.equal((await ask("add")).text, "ok");
     assert.equal(requests[0].tools.length, 1);
     assert.deepEqual(requests[1].tools, []);

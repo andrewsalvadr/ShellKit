@@ -3,7 +3,7 @@ import { ensure } from "@shellkit/contracts";
 
 /**
  * Store a block under its ID and refuse a second block with the same ID.
- * @param {Map} registry - List that receives the block.
+ * @param {Map<string,any>} registry - List that receives the block.
  * @param {string} id - Block ID.
  * @param {any} value - Block to store.
  * @param {string} kind - Block type for the error message.
@@ -14,6 +14,7 @@ export function add(registry, id, value, kind) {
     "DUPLICATE_REGISTRATION",
     kind + " " + id + " is already registered",
   );
+
   registry.set(id, value);
 }
 
@@ -31,11 +32,13 @@ export function checkSettings(settings) {
     "summarize",
     "onHistoryError",
   ];
+
   ensure(
     settings && typeof settings === "object",
     "INVALID_CONFIGURATION",
     "createShellKit settings must be an object",
   );
+
   for (const key of Object.keys(settings))
     ensure(
       known.includes(key),
@@ -46,6 +49,7 @@ export function checkSettings(settings) {
         known.join(", ") +
         ". Module, agent and channel settings belong inside configuration",
     );
+
   const { storage, clock } = settings;
   for (const [name, service, methods] of [
     ["storage", storage, ["get", "set", "delete"]],
@@ -57,6 +61,7 @@ export function checkSettings(settings) {
         "INVALID_CONFIGURATION",
         name + "." + method + " must be a function",
       );
+
   for (const name of ["policy", "summarize", "onHistoryError"])
     ensure(
       settings[name] === undefined || typeof settings[name] === "function",

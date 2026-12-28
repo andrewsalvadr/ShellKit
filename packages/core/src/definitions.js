@@ -26,6 +26,7 @@ export function copyModule(definition) {
     eventHandlers = [],
     ...settings
   } = definition;
+
   return {
     ...structuredClone(settings),
     setup,

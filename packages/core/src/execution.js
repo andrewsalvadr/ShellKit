@@ -8,6 +8,12 @@ import {
 } from "@shellkit/contracts";
 
 /**
+ * Parts shared by one runtime, such as the plan, storage and settings. index.js
+ * creates them and passes them to the other files.
+ * @typedef {{record:(kind:string,id:string,options:any,work:(scope:any)=>any,settings?:{isolate?:boolean})=>Promise<any>,[key:string]:any}} Runtime
+ */
+
+/**
  * Stop unless the caller has every required permission.
  * @param {any} principal - Verified caller.
  * @param {string[]} permissions - Permissions that are all required.
@@ -38,6 +44,7 @@ function cancellation(signal) {
   const timeout =
     signal.reason instanceof ShellKitError &&
     signal.reason.code === "EXECUTION_TIMEOUT";
+
   return new ShellKitError(
     timeout ? "EXECUTION_TIMEOUT" : "EXECUTION_CANCELLED",
   );
@@ -75,7 +82,7 @@ export function checkSignal(signal) {
  * work ignores the signal and continues in the background.
  * @param {any} parent - Signal from the caller, if there is one.
  * @param {number} ms - Time limit in milliseconds.
- * @param {Function} work - Function to run. It receives the signal.
+ * @param {(signal:AbortSignal)=>any} work - Function to run. It receives the signal.
  * @returns {Promise<any>} Result of the work.
  */
 export async function bounded(parent, ms, work) {
@@ -84,9 +91,11 @@ export async function bounded(parent, ms, work) {
     () => controller.abort(new ShellKitError("EXECUTION_TIMEOUT")),
     ms,
   );
+
   const signal = parent
     ? AbortSignal.any([controller.signal, parent])
     : controller.signal;
+
   let cancel;
   try {
     checkSignal(signal);
@@ -94,6 +103,7 @@ export async function bounded(parent, ms, work) {
       cancel = () => reject(cancellation(signal));
       signal.addEventListener("abort", cancel, { once: true });
     });
+
     return await Promise.race([abort, work(signal)]);
   } finally {
     clearTimeout(timer);
@@ -131,13 +141,14 @@ function normalizeFailure(error, signal, subject) {
 
 /**
  * Create the functions that record all work and wait for it during shutdown.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @returns Functions to record, track and wait for work.
  */
 export function recorder(env) {
   const { history, now } = env;
   const pending = new Set(),
     active = new Set();
+
   /**
    * Run one piece of work and save what happened: who, what, when and the
    * result. Inputs, outputs and error texts are never saved, because they can
@@ -145,7 +156,7 @@ export function recorder(env) {
    * @param {string} kind - Type of work, such as tool or agent.
    * @param {string} id - ID of the block that runs.
    * @param {any} options - Details of this call, such as the caller, agent, IDs and cancellation signal.
-   * @param {Function} work - Function to run.
+   * @param {(scope:any)=>any} work - Function to run.
    * @param {{isolate?:boolean}} [settings] - Set isolate to return a failure instead of throwing it, so other event handlers can continue.
    * @returns {Promise<any>} Result of the work together with its IDs and status.
    */
@@ -154,6 +165,7 @@ export function recorder(env) {
       options.nested ? active.has(options.executionId) : env.running(),
       "NOT_RUNNING",
     );
+
     checks.id(id, "INVALID_INPUT");
     const correlationId = options.correlationId ?? randomUUID();
     checks.id(correlationId, "INVALID_INPUT");
@@ -175,13 +187,16 @@ export function recorder(env) {
       startedAt: new Date(start).toISOString(),
       status: "running",
     };
+
     let attempts = 0;
+
     /** Count how often the handler was really started. */
     function recordAttempt() {
       attempts++;
       if (options.approvalId)
         Object.assign(entry, { approvalId: options.approvalId });
     }
+
     active.add(executionId);
     const run = Promise.resolve().then(async () => {
       try {
@@ -193,6 +208,7 @@ export function recorder(env) {
           nested: true,
           recordAttempt,
         });
+
         ensure(
           [
             undefined,
@@ -206,6 +222,7 @@ export function recorder(env) {
           ].includes(result.status),
           "INVALID_OUTPUT",
         );
+
         entry.status = result.status ?? "succeeded";
         // Store only the review reference. The raw action remains in the approval store.
         if (
@@ -215,6 +232,7 @@ export function recorder(env) {
           checks.id(result.approvalId, "INVALID_OUTPUT");
           Object.assign(entry, { approvalId: result.approvalId });
         }
+
         return { ...result, executionId, correlationId, status: entry.status };
       } catch (error) {
         const failure = normalizeFailure(
@@ -222,6 +240,7 @@ export function recorder(env) {
           options.signal,
           kind + " " + id,
         );
+
         entry.status = failureStatuses[failure.code] ?? "failed";
         const code = publicErrorCode(failure);
         Object.assign(entry, { error: code });
@@ -232,6 +251,7 @@ export function recorder(env) {
             status: entry.status,
             error: code,
           };
+
         throw failure;
       } finally {
         if (kind === "tool") Object.assign(entry, { attempts });
@@ -246,8 +266,10 @@ export function recorder(env) {
         });
       }
     });
+
     return track(run);
   }
+
   /**
    * Remember unfinished work, so shutdown can wait for it.
    * @template T
@@ -261,6 +283,7 @@ export function recorder(env) {
     run.then(done, done);
     return run;
   }
+
   return {
     record,
     track,

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { httpService } from "@shellkit/http";
 import { fields } from "@shellkit/contracts";
 import { createShellKit } from "@shellkit/core";
+
 test("reject arbitrary destinations, credentials, special addresses and path overrides", async () => {
   for (const baseURL of [
     "http://example.org",
@@ -17,6 +18,7 @@ test("reject arbitrary destinations, credentials, special addresses and path ove
     "https://10.0.0.1",
   ])
     assert.throws(() => httpService({ baseURL, endpoints: {} }));
+
   const baseURL = "https://example.org";
   for (const path of [
     "//other",
@@ -37,11 +39,13 @@ test("reject arbitrary destinations, credentials, special addresses and path ove
         endpoints: { x: { method: "GET", path, schema: fields({}) } },
       }),
     );
+
   await assert.rejects(
     httpService({ baseURL, endpoints: {} }).request("https://other", {}),
     { code: "DESTINATION_DENIED" },
   );
 });
+
 test("fixed POST, no redirects and no reflected secrets", async (t) => {
   const server = createServer((req, res) => {
     if (req.url === "/redirect") {
@@ -49,6 +53,7 @@ test("fixed POST, no redirects and no reflected secrets", async (t) => {
       res.end();
       return;
     }
+
     res.end(
       JSON.stringify({
         authorization: req.headers.authorization,
@@ -56,6 +61,7 @@ test("fixed POST, no redirects and no reflected secrets", async (t) => {
       }),
     );
   });
+
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
@@ -65,19 +71,23 @@ test("fixed POST, no redirects and no reflected secrets", async (t) => {
       { method: "POST", path: "/" + id, schema: fields({}) },
     ]),
   );
+
   const service = httpService({
     baseURL: "http://127.0.0.1:" + server.address().port,
     endpoints,
     allowPrivate: true,
     token: crypto.randomUUID(),
   });
+
   assert.deepEqual(await service.request("ok", {}), { value: "POST" });
   await assert.rejects(service.request("ok", { url: "https://other" }), {
     code: "INVALID_INPUT",
   });
+
   await assert.rejects(service.request("redirect", {}), {
     code: "PROVIDER_REJECTED",
   });
+
   await assert.rejects(service.request("echo", {}), { code: "INVALID_OUTPUT" });
 });
 
@@ -93,6 +103,7 @@ async function company(t, replies) {
     hits[id] = (hits[id] ?? 0) + 1;
     replies[id](res);
   });
+
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
@@ -106,6 +117,7 @@ async function company(t, replies) {
       ]),
     ),
   });
+
   return { service, hits };
 }
 
@@ -120,6 +132,7 @@ test("only temporary upstream failures are reported as retryable", async (t) => 
     PROVIDER_ERROR: [408, 425, 429, 500, 503],
     PROVIDER_REJECTED: [302, 400, 401, 403, 404, 409, 422],
   };
+
   const { service } = await company(
     t,
     Object.fromEntries(
@@ -128,6 +141,7 @@ test("only temporary upstream failures are reported as retryable", async (t) => 
         .map((status) => ["s" + status, reply(status)]),
     ),
   );
+
   for (const [code, list] of Object.entries(statuses))
     for (const status of list)
       await assert.rejects(service.request("s" + status, {}), { code });
@@ -138,6 +152,7 @@ test("a retrying tool repeats an outage but never a permanent refusal", async (t
     outage: reply(503),
     refused: reply(403),
   });
+
   const shell = createShellKit();
   for (const id of ["outage", "refused"])
     shell.registerTool({
@@ -150,19 +165,23 @@ test("a retrying tool repeats an outage but never a permanent refusal", async (t
       retries: 2,
       handler: (input, { signal }) => service.request(id, input, signal),
     });
+
   await shell.start();
   t.after(() => shell.stop());
   const principal = {
     id: "reader",
     permissions: ["tools.execute", "company.read", "executions.read"],
   };
+
   await assert.rejects(shell.executeTool("company.outage", {}, { principal }), {
     code: "PROVIDER_ERROR",
   });
+
   await assert.rejects(
     shell.executeTool("company.refused", {}, { principal }),
     { code: "PROVIDER_REJECTED" },
   );
+
   assert.deepEqual(hits, { outage: 3, refused: 1 });
   assert.equal(shell.history(principal)[0].error, "PROVIDER_REJECTED");
 });
@@ -176,6 +195,7 @@ test("an accepted request with no body succeeds and an unusable body is not retr
     html: (res) => res.end("<html>"),
     large: (res) => res.end(JSON.stringify("a".repeat(1024 * 1024))),
   });
+
   assert.equal(await service.request("accepted", {}), null);
   for (const id of ["html", "large"])
     await assert.rejects(service.request(id, {}), { code: "INVALID_OUTPUT" });
@@ -186,6 +206,7 @@ test("a public hostname resolving to a private address is a denied destination",
     baseURL: "https://localhost",
     endpoints: { read: { method: "GET", path: "/", schema: fields({}) } },
   });
+
   await assert.rejects(service.request("read", {}), {
     code: "DESTINATION_DENIED",
   });

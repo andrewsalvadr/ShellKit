@@ -27,6 +27,7 @@ export function guardStorage(storage) {
         { cause },
       );
     }
+
     if (typeof result?.then === "function") {
       // Its own rejection is irrelevant once the adapter itself is refused.
       Promise.resolve(result).catch(() => {});
@@ -36,8 +37,10 @@ export function guardStorage(storage) {
         "storage." + method + " must be synchronous",
       );
     }
+
     return result;
   }
+
   return {
     // Databases often return null for a missing row.
     /**
@@ -73,6 +76,7 @@ export function historyLog(storage, { enabled, retention, onError }) {
       "STORAGE_ERROR",
       "Stored history is not a list",
     );
+
     return entries;
   }
 
@@ -90,6 +94,7 @@ export function historyLog(storage, { enabled, retention, onError }) {
         // A broken reporter must not change the outcome either. Use the warning.
       }
     }
+
     if (warned) return;
     warned = true;
     process.emitWarning("ShellKit could not save execution history", {

@@ -16,10 +16,12 @@ const principal = {
     "schedules.run",
   ],
 };
+
 const reviewer = {
   id: "reviewer",
   permissions: ["approvals.resolve", "executions.read"],
 };
+
 const tool = {
   id: "demo.send",
   name: "Send",
@@ -30,6 +32,7 @@ const tool = {
   idempotent: true,
   handler: () => ({ sent: true }),
 };
+
 const input = { order: 42 };
 const key = "order-42";
 
@@ -44,6 +47,7 @@ async function fixture(t, changes = {}, settings = {}) {
   shell.registerTool({ ...tool, ...changes });
   await shell.start();
   t.after(() => shell.stop());
+
   /** Run the write tool, with an optional approval ID. */
   const run = (approvalId, args = input, options = {}) =>
     shell.executeTool(tool.id, args, {
@@ -52,6 +56,7 @@ async function fixture(t, changes = {}, settings = {}) {
       approvalId,
       ...options,
     });
+
   return { shell, run };
 }
 
@@ -65,12 +70,14 @@ test("matching concurrent requests share a review without granting execution", a
   await assert.rejects(run(undefined, { order: 43 }), {
     code: "APPROVAL_MISMATCH",
   });
+
   shell.resolveApproval(first.approvalId, "approve", reviewer);
   await assert.rejects(run(), { code: "APPROVAL_REQUIRED" });
   await assert.rejects(
     run(first.approvalId, input, { idempotencyKey: "other" }),
     { code: "APPROVAL_MISMATCH" },
   );
+
   assert.equal((await run(first.approvalId)).status, "succeeded");
   await assert.rejects(run(), { code: "DUPLICATE_ACTION" });
   assert.equal(shell.listApprovals(reviewer).length, 1);
@@ -83,6 +90,7 @@ test("rejected and expired keys cannot silently generate fresh requests", async 
     {},
     { clock, configuration: { approvalMs: 10 } },
   );
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "reject", reviewer);
   await assert.rejects(run(), { code: "APPROVAL_INVALID" });
@@ -109,6 +117,7 @@ test("an in-flight write with the same approval can only enter the handler once"
       await release.promise;
     },
   });
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   const first = run(approvalId);
@@ -119,6 +128,7 @@ test("an in-flight write with the same approval can only enter the handler once"
     release.resolve();
     await first;
   }
+
   assert.equal(count, 1);
 });
 
@@ -134,9 +144,11 @@ test("retries restore the approved arguments, identity and key and record attemp
         ctx.principal.id = "changed";
         throw new ShellKitError("PROVIDER_ERROR");
       }
+
       return { sent: true };
     },
   });
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   await run(approvalId);
@@ -144,6 +156,7 @@ test("retries restore the approved arguments, identity and key and record attemp
     [42, key, "worker"],
     [42, key, "worker"],
   ]);
+
   const [completed, pending] = shell.history(reviewer);
   assert.equal(completed.attempts, 2);
   assert.equal(completed.approvalId, approvalId);
@@ -160,6 +173,7 @@ test("exhausted retries retain the claim after a possible external effect", asyn
       throw new ShellKitError("PROVIDER_ERROR");
     },
   });
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   await assert.rejects(run(approvalId), { code: "PROVIDER_ERROR" });
@@ -174,6 +188,7 @@ test("retry validation rejects unsafe writes and permanent errors do not retry",
       createShellKit().registerTool({ ...tool, idempotent: false, retries: 1 }),
     { code: "INVALID_CONFIGURATION" },
   );
+
   let count = 0;
   const { shell, run } = await fixture(t, {
     retries: 3,
@@ -182,9 +197,11 @@ test("retry validation rejects unsafe writes and permanent errors do not retry",
       throw Error("permanent");
     },
   });
+
   await assert.rejects(run(undefined, input, { idempotencyKey: undefined }), {
     code: "INVALID_INPUT",
   });
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   await assert.rejects(run(approvalId), { code: "EXECUTION_FAILED" });
@@ -209,6 +226,7 @@ test("a storage failure before the claim leaves the approval usable", async (t) 
       },
     },
   );
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   await assert.rejects(run(approvalId), { code: "STORAGE_ERROR" });
@@ -222,12 +240,14 @@ test("a storage failure before the claim leaves the approval usable", async (t) 
 test("an event and a timer can propose the same keyed action without overriding identity", async (t) => {
   const clock = manualClock(),
     shell = createShellKit({ clock });
+
   /** Ask for the same write from inside a handler. */
   const request = (ctx) =>
     ctx.executeTool(tool.id, input, {
       idempotencyKey: key,
       principal: reviewer,
     });
+
   shell.registerModule({
     id: "jobs",
     name: "Jobs",
@@ -239,12 +259,14 @@ test("an event and a timer can propose the same keyed action without overriding 
     ],
     schedules: [{ id: "refresh", intervalMs: 10, principal, handler: request }],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   const event = await shell.dispatch(
     { type: "order", data: {} },
     { principal },
   );
+
   assert.equal(event.status, "awaiting_approval");
   await clock.advance(10);
   const approvals = shell.listApprovals(reviewer);
@@ -260,6 +282,7 @@ test("HTTP retries return the pending ID and require an explicit approved resubm
   const { shell } = await fixture(t);
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
+
   /** Send the write over REST, with an optional approval ID. */
   const send = (approvalId) =>
     api.inject({
@@ -267,6 +290,7 @@ test("HTTP retries return the pending ID and require an explicit approved resubm
       url: "/api/v1/tools/demo.send/execute",
       payload: { input, idempotencyKey: key, approvalId },
     });
+
   const { approvalId } = (await send()).json().data;
   assert.equal((await send()).json().data.approvalId, approvalId);
   shell.resolveApproval(approvalId, "approve", reviewer);
@@ -291,6 +315,7 @@ test("a revoked policy stops retries after the first transient failure", async (
     },
     { policy: async () => allowed },
   );
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   await assert.rejects(run(approvalId), { code: "PERMISSION_DENIED" });
@@ -316,6 +341,7 @@ test("a policy returning after the deadline cannot consume the approved action",
       },
     },
   );
+
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "approve", reviewer);
   wait = true;
@@ -342,6 +368,7 @@ test("caller identity scopes duplicate keys and separates review records", async
   await assert.rejects(run(first.approvalId, input, other), {
     code: "APPROVAL_MISMATCH",
   });
+
   assert.equal((await run(first.approvalId)).status, "succeeded");
   assert.equal(
     (await run(undefined, input, other)).approvalId,

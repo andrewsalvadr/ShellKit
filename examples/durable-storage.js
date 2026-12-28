@@ -19,10 +19,12 @@ function sqliteStorage(file) {
   database.exec(
     "CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   );
+
   const select = database.prepare("SELECT value FROM records WHERE key = ?");
   const upsert = database.prepare(
     "INSERT INTO records VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   );
+
   const remove = database.prepare("DELETE FROM records WHERE key = ?");
   return {
     storage: {
@@ -31,15 +33,18 @@ function sqliteStorage(file) {
         const row = select.get(key);
         return row && JSON.parse(String(row.value));
       },
+
       /** Save one record as JSON text. */
       set(key, value) {
         upsert.run(key, JSON.stringify(value));
       },
+
       /** Remove one record. */
       delete(key) {
         remove.run(key);
       },
     },
+
     /** Close the database file. */
     close: () => database.close(),
   };
@@ -71,6 +76,7 @@ async function runOnce(file, work) {
       text: "You started with: " + messages[0].text,
     })),
   );
+
   shell.registerAgent({
     id: "guide",
     name: "Guide",
@@ -79,6 +85,7 @@ async function runOnce(file, work) {
     allowedTools: [],
     permissions: [],
   });
+
   try {
     await shell.start();
     await work(shell);
@@ -94,17 +101,20 @@ const file = join(directory, "shellkit.db");
 const input = { a: 2, b: 3 };
 const keyed = { principal, idempotencyKey: "sum-1" };
 const chat = { principal, conversationId: "thread-1" };
+
 try {
   await runOnce(file, async (shell) => {
     await shell.executeTool("calculator.add", input, keyed);
     await shell.invokeAgent("guide", "Plan my week", chat);
     console.log("Before restart:", shell.history(principal).length, "records");
   });
+
   await runOnce(file, async (shell) => {
     assert.equal(shell.history(principal).length, 2);
     await assert.rejects(shell.executeTool("calculator.add", input, keyed), {
       code: "DUPLICATE_ACTION",
     });
+
     const { text } = await shell.invokeAgent("guide", "What was first?", chat);
     assert.equal(text, "You started with: Plan my week");
     console.log("After restart:", text);

@@ -20,7 +20,7 @@ async function release(stack, errors) {
 
 /**
  * Create the functions that start and stop one runtime in a safe order.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {import('./execution.js').Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @param {ReturnType<import('./catalog.js').catalog>} registry - Registered blocks.
  * @param {Function} invoke - Sends a message to an agent with all checks.
  * @param {Function} schedule - Starts the timers.
@@ -68,6 +68,7 @@ export function lifecycle(env, registry, invoke, schedule) {
     const principal = await env.track(
       Promise.resolve().then(() => channel.identify(externalId)),
     );
+
     ensure(env.running(), "NOT_RUNNING");
     ensure(principal, "PERMISSION_DENIED");
     return invoke(agentId, message, {
@@ -97,15 +98,21 @@ export function lifecycle(env, registry, invoke, schedule) {
           );
         }
       }
+
       state = "initialized";
     }
+
     if (!activate) return;
     state = "starting";
     for (const channel of env.plan.channels.values()) {
       cleanup.push(() => channel.dispose?.());
-      await channel.setup((request) => receive(channel, request));
+      await channel.setup((/** @type {any} */ request) =>
+        receive(channel, request),
+      );
+
       checkStartup();
     }
+
     schedule(timers);
     checkStartup();
     state = "running";
@@ -119,6 +126,7 @@ export function lifecycle(env, registry, invoke, schedule) {
     // Startup reports its own error. Only wait for the hook here to avoid
     // waiting on the rollback that calls stop() in the first place.
     if (opening) await Promise.allSettled([opening]);
+    /** @type {unknown[]} */
     const errors = [];
     await release(timers, errors);
     await env.drain();
@@ -158,8 +166,10 @@ export function lifecycle(env, registry, invoke, schedule) {
           state +
           ". Each runtime starts once, so create a new one",
       );
+
       state = "starting";
     }
+
     // Publish the pending operation before extensions get control.
     opening = Promise.resolve().then(() => open(activate));
     try {
@@ -172,6 +182,7 @@ export function lifecycle(env, registry, invoke, schedule) {
         failures =
           rollback instanceof AggregateError ? rollback.errors : [rollback];
       }
+
       if (failures.length) {
         throw new AggregateError(
           [error, ...failures],
@@ -179,6 +190,7 @@ export function lifecycle(env, registry, invoke, schedule) {
           { cause: error },
         );
       }
+
       throw error;
     }
   }
@@ -194,6 +206,7 @@ export function lifecycle(env, registry, invoke, schedule) {
     onDispose(fn) {
       cleanup.push(fn);
     },
+
     /** Set up the modules without accepting work yet. */
     initialize: () => boot(false),
     /** Set up everything and begin accepting work. */

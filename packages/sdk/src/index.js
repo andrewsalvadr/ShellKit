@@ -37,6 +37,7 @@ export function defineTool(tool) {
       "INVALID_CONFIGURATION",
       "retries could repeat a write. Set idempotent to true only if the destination ignores a repeated idempotencyKey",
     );
+
     explain("inputSchema", () => validator(tool.inputSchema));
     const { outputSchema } = tool;
     if (outputSchema) explain("outputSchema", () => validator(outputSchema));
@@ -63,6 +64,7 @@ export function defineModule(definition) {
         explain(blockName(String(kind), item), () =>
           checkFunction(item, "handler"),
         );
+
     checkFunction(definition, "setup", true);
     checkFunction(definition, "dispose", true);
     return definition;
@@ -96,6 +98,7 @@ function checkProvider(kind, provider, method) {
       "INVALID_CONFIGURATION",
       "must be object",
     );
+
     explain("id", () => checks.id(provider.id));
     checkFunction(provider, method);
     checkFunction(provider, "dispose", true);

@@ -5,6 +5,7 @@ import {
   knowledgeSchemas,
   ensure,
 } from "@shellkit/contracts";
+
 /**
  * Create storage that lives in memory. It copies records when saving and
  * reading, so they cannot be changed by accident.
@@ -21,6 +22,7 @@ export function memoryStorage() {
     delete: (key) => records.delete(key),
   };
 }
+
 /**
  * Create a pretend AI model with replies that you choose. Tests become
  * predictable and need no account.
@@ -33,6 +35,7 @@ export function mockAI(
   id = "mock-ai",
 ) {
   let index = 0;
+
   /** @type {import('@shellkit/contracts').AI} */
   const service = {
     /**
@@ -47,8 +50,10 @@ export function mockAI(
       return structuredClone(next);
     },
   };
+
   return { id, capability: "ai." + id, service };
 }
+
 /**
  * Create a pretend document search. It looks for the exact text, ignoring
  * upper and lower case.
@@ -60,6 +65,7 @@ export function mockKnowledge(sources) {
   const documents = structuredClone(sources);
   for (const document of documents)
     validateSource(document, "INVALID_CONFIGURATION");
+
   /** @type {import('@shellkit/contracts').Knowledge} */
   const service = {
     /** Return a bounded copy in fixture order, preserving source metadata. */
@@ -72,20 +78,26 @@ export function mockKnowledge(sources) {
           document.text.toLowerCase().includes(needle)
         )
           matches.push(document);
+
         if (matches.length >= limit) break;
       }
+
       return structuredClone(matches);
     },
   };
+
   return { id: "mock-knowledge", capability: "knowledge.search", service };
 }
+
 /**
  * Create a pretend message service. Messages are collected in outbox instead
  * of being sent.
  * @returns Mock adapter with inspectable outbox.
  */
 export function mockMessaging() {
+  /** @type {{destination:string,text:string}[]} */
   const outbox = [];
+
   /** @type {import('@shellkit/contracts').Messaging} */
   const service = {
     /** Put the message in the outbox. */
@@ -94,6 +106,7 @@ export function mockMessaging() {
       return { sent: true };
     },
   };
+
   return {
     id: "mock-messaging",
     capability: "messaging.send",
@@ -101,6 +114,7 @@ export function mockMessaging() {
     outbox,
   };
 }
+
 /**
  * Create a pretend automation service that returns what it was asked to do.
  * @returns Local automation provider.
@@ -111,8 +125,10 @@ export function mockAutomation() {
     /** Return the request instead of starting a workflow. */
     run: async (action, input) => ({ action, input, mock: true }),
   };
+
   return { id: "mock-automation", capability: "automation.run", service };
 }
+
 /** Create a clock that you move by hand, so tests never wait for real time. */
 export function manualClock() {
   let time = 0;
@@ -131,6 +147,7 @@ export function manualClock() {
       jobs.add(job);
       return () => jobs.delete(job);
     },
+
     /**
      * Move the time forward and run every timer that is due. A timer runs
      * once, even if several intervals have passed.

@@ -10,6 +10,7 @@ const files = [".", "docs", "examples", ".github"].flatMap((root) =>
     .filter((name) => name.endsWith(".md"))
     .map((name) => join(root, name)),
 );
+
 const guides = new Map(
   files.map((file) => [resolve(file), readFileSync(file, "utf8")]),
 );
@@ -57,11 +58,13 @@ test("JavaScript samples parse and import only names that exist", async () => {
         compilerOptions: { module: ts.ModuleKind.ESNext, allowJs: true },
         fileName: "sample.js",
       });
+
       assert.deepEqual(
         diagnostics?.map((item) => item.messageText),
         [],
         file + "\n" + code,
       );
+
       for (const [, names, source] of code.matchAll(
         /import \{([^}]+)\} from "(@shellkit\/[^"]+)"/g,
       )) {
@@ -71,6 +74,7 @@ test("JavaScript samples parse and import only names that exist", async () => {
       }
     }
   }
+
   assert.ok(samples > 20);
 });
 
@@ -89,6 +93,7 @@ test("every error code raised by the framework is documented", () => {
         )
           missing.add(code);
   }
+
   assert.deepEqual([...missing], []);
 });
 

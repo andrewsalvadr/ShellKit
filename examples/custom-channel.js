@@ -33,11 +33,13 @@ function inboxChannel(accounts, deliver) {
       setup(callback) {
         receive = callback;
       },
+
       /** Stop accepting messages. */
       dispose() {
         receive = undefined;
       },
     },
+
     /**
      * Handle one delivery from the inbox service.
      * @param {string} body - Raw text, exactly as signed.
@@ -52,6 +54,7 @@ function inboxChannel(accounts, deliver) {
         !timingSafeEqual(signature, expected)
       )
         return "ignored: bad signature";
+
       if (!receive) return "ignored: channel is closed";
       const { from, thread, text } = JSON.parse(body);
       try {
@@ -61,6 +64,7 @@ function inboxChannel(accounts, deliver) {
           conversationId: thread,
           message: text,
         });
+
         deliver(from, reply.text ?? "Waiting for review");
         return "answered";
       } catch (error) {
@@ -72,24 +76,29 @@ function inboxChannel(accounts, deliver) {
 }
 
 const permissions = ["agents.invoke", "agents.guide"];
+
 const accounts = new Map([
   ["maria", { id: "customer-1", permissions }],
   ["james", { id: "customer-2", permissions }],
 ]);
+
 /** @type {string[]} */
 const sent = [];
+
 const { channel, onMessage } = inboxChannel(accounts, (to, text) =>
   sent.push(to + ": " + text),
 );
 
 const shell = createShellKit();
 shell.registerChannel(channel);
+
 shell.registerAdapter(
   mockAI(({ messages }) => ({
     type: "final",
     text: "Message " + (messages.length + 1) / 2 + " in this thread",
   })),
 );
+
 shell.registerAgent({
   id: "guide",
   name: "Guide",
@@ -125,4 +134,5 @@ assert.deepEqual(sent, [
   "maria: Message 2 in this thread",
   "james: Message 1 in this thread",
 ]);
+
 console.log(sent.join("\n"));

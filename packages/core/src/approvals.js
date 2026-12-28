@@ -7,7 +7,7 @@ import { authorize } from "./execution.js";
 /**
  * Keep the actions that wait for a person's decision. The list belongs to one
  * runtime and stays in memory.
- * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {import('./execution.js').Runtime} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @returns Functions to request, list and decide approvals.
  */
 export function approvalQueue(env) {
@@ -28,6 +28,7 @@ export function approvalQueue(env) {
       now() >= proposal.expiresAt
     )
       proposal.status = "expired";
+
     if (["expired", "rejected", "consumed"].includes(proposal.status))
       delete action.binding.input;
     return proposal.status;
@@ -56,6 +57,7 @@ export function approvalQueue(env) {
         (!action.key && ["expired", "rejected"].includes(status))
       );
     });
+
     const excess = Math.max(0, finished.length - retention);
     for (const [id, { key }] of finished.slice(0, excess)) {
       actions.delete(id);
@@ -78,6 +80,7 @@ export function approvalQueue(env) {
           env.summarize(binding.tool, structuredClone(binding.input)),
         )
       : "[redacted]";
+
     const createdAt = now();
     const proposal = {
       id,
@@ -90,6 +93,7 @@ export function approvalQueue(env) {
       expiresAt: createdAt + (configuration.approvalMs ?? 300000),
       status: "pending",
     };
+
     prune();
     actions.set(id, { binding: structuredClone(binding), proposal, key });
     if (key) requestsByKey.set(key, id);
@@ -116,6 +120,7 @@ export function approvalQueue(env) {
         tool.id,
         idempotencyKey,
       ]);
+
     if (key) ensure(!storage.get(key), "DUPLICATE_ACTION");
     let action;
     if (tool.approval || tool.sideEffect !== "read-only" || approvalId) {
@@ -126,6 +131,7 @@ export function approvalQueue(env) {
         input,
         idempotencyKey,
       };
+
       const existing = approvalId ?? (key && requestsByKey.get(key));
       if (!existing) return propose(scope.executionId, binding, key);
       action = actions.get(existing);
@@ -137,6 +143,7 @@ export function approvalQueue(env) {
           action.binding.idempotencyKey === idempotencyKey,
         "APPROVAL_MISMATCH",
       );
+
       const status = refresh(action);
       ensure(status !== "expired", "APPROVAL_EXPIRED");
       ensure(status === "pending" || status === "approved", "APPROVAL_INVALID");
@@ -144,10 +151,12 @@ export function approvalQueue(env) {
         isDeepStrictEqual(action.binding.input, input),
         "APPROVAL_MISMATCH",
       );
+
       if (status === "pending" && !approvalId) return existing;
       ensure(status === "approved", "APPROVAL_INVALID");
       ensure(approvalId, "APPROVAL_REQUIRED");
     }
+
     // If the marker write fails, no handler has run and the review stays approved.
     if (key) storage.set(key, true);
     if (action) {
@@ -166,6 +175,7 @@ export function approvalQueue(env) {
       authorize(principal, ["approvals.resolve"]);
       return [...actions.values()].map(inspect);
     },
+
     /**
      * Approve or reject a waiting request. This does not run the action. The
      * original caller must send it again.
@@ -182,6 +192,7 @@ export function approvalQueue(env) {
           principal.id !== action.binding.principalId,
           "PERMISSION_DENIED",
         );
+
       ensure(refresh(action) !== "expired", "APPROVAL_EXPIRED");
       ensure(action.proposal.status === "pending", "APPROVAL_INVALID");
       ensure(["approve", "reject"].includes(decision), "INVALID_INPUT");

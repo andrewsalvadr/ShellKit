@@ -18,7 +18,9 @@ const principal = {
     "schedules.run",
   ],
 };
+
 const event = { id: "request-1", type: "demo.start", data: {} };
+
 const tool = {
   id: "demo.read",
   name: "Read",
@@ -28,6 +30,7 @@ const tool = {
   sideEffect: "read-only",
   handler: () => ({ ok: true }),
 };
+
 const manifest = {
   id: "demo",
   name: "Demo",
@@ -72,24 +75,28 @@ test("denied handlers retain their status and execution IDs while siblings conti
     },
     { policy: () => false },
   );
+
   const result = await shell.dispatch(event, { principal });
   assert.equal(result.status, "denied");
   assert.deepEqual(
     result.outcomes.map((item) => item.status),
     ["denied", "succeeded"],
   );
+
   const [denied] = result.outcomes;
   assert.equal(denied.error, "PERMISSION_DENIED");
   const history = shell.history(principal);
   const handler = history.find(
     (entry) => entry.executionId === denied.executionId,
   );
+
   assert.equal(handler.status, "denied");
   assert.equal(handler.parentExecutionId, result.executionId);
   assert.equal(
     history.find((entry) => entry.kind === "tool").parentExecutionId,
     handler.executionId,
   );
+
   assert.ok(history.every((entry) => entry.eventId === event.id));
 });
 
@@ -111,6 +118,7 @@ test("nested dispatch preserves causation and reports a timeout to its parent", 
       },
     ],
   });
+
   const result = await shell.dispatch(event, { principal });
   assert.equal(result.status, "timed_out");
   const history = shell.history(principal);
@@ -122,6 +130,7 @@ test("nested dispatch preserves causation and reports a timeout to its parent", 
         entry.correlationId === result.correlationId,
     ),
   );
+
   const child = history.find((entry) => entry.id === "demo.child");
   assert.equal(child.eventId, "request-2");
   assert.equal(child.causationId, event.id);
@@ -151,15 +160,18 @@ test("caller cancellation skips remaining handlers and preserves the duplicate c
       },
     ],
   });
+
   await assert.rejects(
     shell.dispatch(event, { principal, signal: controller.signal }),
     { code: "EXECUTION_CANCELLED" },
   );
+
   assert.equal(laterCalls, 0);
   assert.deepEqual(
     shell.history(principal).map((entry) => entry.status),
     ["cancelled", "cancelled"],
   );
+
   assert.equal(
     (await shell.dispatch(event, { principal })).status,
     "duplicate",
@@ -172,6 +184,7 @@ test("returned handler outcomes cannot silently become a successful event", asyn
       { id: "relay", type: event.type, handler: (e) => ({ status: e.id }) },
     ],
   });
+
   for (const status of [
     "cancelled",
     "denied",
@@ -184,6 +197,7 @@ test("returned handler outcomes cannot silently become a successful event", asyn
       { ...event, id: status },
       { principal },
     );
+
     assert.equal(result.status, status);
     assert.equal(shell.history(principal)[0].status, status);
   }
@@ -206,6 +220,7 @@ test("scheduled approvals link the job and the tool to the same review request",
     },
     { clock },
   );
+
   await clock.advance(10);
   const [job, operation] = shell.history(principal);
   const [review] = shell.listApprovals(principal);
@@ -234,6 +249,7 @@ test("a sibling failure keeps a pending review visible and suppresses raw errors
       },
     ],
   });
+
   const result = await shell.dispatch(event, { principal });
   const [pending, failed] = result.outcomes;
   assert.equal(result.status, "failed");
@@ -246,6 +262,7 @@ test("a sibling failure keeps a pending review visible and suppresses raw errors
       .approvalId,
     pending.approvalId,
   );
+
   assert.doesNotMatch(JSON.stringify([result, history]), /private diagnosis/);
 });
 
@@ -262,12 +279,14 @@ test("events forwarded with an undefined ID are separate deliveries", async (t) 
       },
     ],
   });
+
   /** Send the same event again. */
   const forward = () =>
     shell.dispatch(
       { ...event, id: undefined, source: undefined, version: undefined },
       { principal },
     );
+
   const [first, second] = [await forward(), await forward()];
   assert.equal(first.status, "succeeded");
   assert.equal(second.status, "succeeded");

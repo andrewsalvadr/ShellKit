@@ -24,6 +24,7 @@ const principal = {
     "approvals.resolve",
   ],
 };
+
 const tool = {
   id: "demo.read",
   name: "Read",
@@ -33,6 +34,7 @@ const tool = {
   sideEffect: "read-only",
   handler: () => ({ ok: true }),
 };
+
 const agent = {
   id: "helper",
   name: "Helper",
@@ -56,7 +58,9 @@ async function host(t, register, settings = {}) {
     authenticate: () => principal,
     ...settings,
   });
+
   t.after(() => api.close());
+
   /** Send JSON when a body is present. */
   const call = (path, payload) =>
     api.inject({
@@ -64,6 +68,7 @@ async function host(t, register, settings = {}) {
       url: "/api/v1/" + path,
       payload,
     });
+
   return { shell, api, call };
 }
 
@@ -79,6 +84,7 @@ function openRequest(baseURL, path, body) {
     agent: false,
     headers: { "content-type": "application/json" },
   });
+
   // Destroying the request reports a socket error that this test expects.
   request.on("error", () => {});
   request.end(JSON.stringify(body));
@@ -115,6 +121,7 @@ test("clients behind a trusted proxy have separate limits and others cannot forg
     requestsPerMinute: 1,
     trustedProxies: ["10.0.0.0/8"],
   });
+
   /** Send a request from a chosen address, with an optional proxy header. */
   const send = async (remoteAddress, forwarded) =>
     (
@@ -124,6 +131,7 @@ test("clients behind a trusted proxy have separate limits and others cannot forg
         headers: { "x-forwarded-for": forwarded },
       })
     ).statusCode;
+
   assert.equal(await send("10.0.0.1", "203.0.113.1"), 200);
   assert.equal(await send("10.0.0.1", "203.0.113.2"), 200);
   assert.equal(await send("10.0.0.1", "203.0.113.1"), 429);
@@ -138,6 +146,7 @@ test("only listed browser origins receive cross-origin access", async (t) => {
   const { api } = await host(t, () => {}, {
     origins: ["https://app.example.org"],
   });
+
   /** Ask permission the way a browser does before a cross-site request. */
   const preflight = (origin) =>
     api.inject({
@@ -145,11 +154,13 @@ test("only listed browser origins receive cross-origin access", async (t) => {
       url: "/api/v1/health",
       headers: { origin, "access-control-request-method": "GET" },
     });
+
   const header = "access-control-allow-origin";
   assert.equal(
     (await preflight("https://app.example.org")).headers[header],
     "https://app.example.org",
   );
+
   for (const origin of ["https://other.example.org", "null"])
     assert.equal((await preflight(origin)).headers[header], undefined);
 });
@@ -173,6 +184,7 @@ test("a failing authenticator denies access without exposing its error", async (
   let result = () => {
     throw Error("private directory address");
   };
+
   const { call } = await host(t, () => {}, { authenticate: () => result() });
   const failed = await call("health");
   assert.equal(failed.statusCode, 500);
@@ -217,15 +229,18 @@ test("malformed input is rejected before it reaches the runtime", async (t) => {
       payload,
       headers: { "content-type": type },
     });
+
     assert.equal(response.statusCode, status, payload.slice(0, 50));
     assert.equal(response.json().error.code, code);
   }
+
   for (const query of ["limit=0", "limit=101", "limit=1&limit=2", "offset=-1"])
     assert.equal(
       (await api.inject("/api/v1/executions?" + query)).statusCode,
       400,
       query,
     );
+
   assert.deepEqual(shell.history(principal), []);
 });
 
@@ -241,6 +256,7 @@ test("responses and OpenAPI describe every field returned by the runtime", async
           : { type: "tool", tool: tool.id, input: {} },
       ),
     );
+
     shell.registerModule({
       id: "demo",
       name: "Demo",
@@ -262,6 +278,7 @@ test("responses and OpenAPI describe every field returned by the runtime", async
       ],
     });
   });
+
   const direct = (await call("tools/demo.read/execute", { input: {} })).json();
   assert.deepEqual(direct.data.output, { ok: true });
   assert.equal(direct.data.correlationId, direct.correlationId);
@@ -271,6 +288,7 @@ test("responses and OpenAPI describe every field returned by the runtime", async
   const event = (
     await call("events", { id: "one", type: "demo.event", data: {} })
   ).json().data;
+
   assert.equal(event.eventId, "one");
   const [review, broken] = event.outcomes;
   assert.equal(broken.error, "EXECUTION_FAILED");
@@ -318,10 +336,12 @@ test("a dropped chat connection cancels the turn and its provider", async (t) =>
       }),
     );
   });
+
   const baseURL = await api.listen({ host: "127.0.0.1", port: 0 });
   const request = openRequest(baseURL, "agents/helper/chat", {
     message: "wait",
   });
+
   await entered.promise;
   request.destroy();
   await aborted.promise;
@@ -344,11 +364,13 @@ test("a dropped connection does not interrupt a direct tool", async (t) => {
       },
     }),
   );
+
   const baseURL = await api.listen({ host: "127.0.0.1", port: 0 });
   const connection = once(api.server, "connection");
   const request = openRequest(baseURL, "tools/demo.read/execute", {
     input: {},
   });
+
   const [socket] = await connection;
   await entered.promise;
   const closed = once(socket, "close");
@@ -375,7 +397,9 @@ test("shutdown finishes admitted work and refuses requests that arrive late", as
       },
     }),
   );
+
   const baseURL = await api.listen({ host: "127.0.0.1", port: 0 });
+
   /** Send only the start of a body so the server is still reading it. */
   const start = async () => {
     const received = once(api.server, "request");
@@ -384,10 +408,12 @@ test("shutdown finishes admitted work and refuses requests that arrive late", as
       agent: false,
       headers: { "content-type": "application/json" },
     });
+
     request.write('{"input"');
     await received;
     return request;
   };
+
   /** Complete the body and read the JSON reply. */
   const finish = async (request) => {
     const replied = once(request, "response");
@@ -396,6 +422,7 @@ test("shutdown finishes admitted work and refuses requests that arrive late", as
     const chunks = await response.toArray();
     return [response.statusCode, JSON.parse(Buffer.concat(chunks).toString())];
   };
+
   const late = await start();
   const active = finish(await start());
   await entered.promise;
@@ -425,6 +452,7 @@ test("closing the API reports a cleanup failure from the runtime", async () => {
       throw failure;
     },
   });
+
   await shell.start();
   const api = await createApi(shell, { authenticate: () => principal });
   assert.equal(api.server.requestTimeout, 30000);
@@ -448,12 +476,14 @@ test("company API failures keep their category and never expose the credential",
       }),
     );
   });
+
   company.listen(0, "127.0.0.1");
   await once(company, "listening");
   t.after(() => {
     company.closeAllConnections();
     company.close();
   });
+
   const kinds = {
     works: [200],
     refused: [502, "PROVIDER_REJECTED"],
@@ -461,6 +491,7 @@ test("company API failures keep their category and never expose the credential",
     echo: [502, "INVALID_OUTPUT"],
     stalled: [504, "EXECUTION_TIMEOUT"],
   };
+
   const service = httpService({
     baseURL: "http://127.0.0.1:" + company.address().port,
     allowPrivate: true,
@@ -473,6 +504,7 @@ test("company API failures keep their category and never expose the credential",
       ]),
     ),
   });
+
   const prompts = [];
   const { call } = await host(t, (shell) => {
     for (const kind of Object.keys(kinds))
@@ -481,6 +513,7 @@ test("company API failures keep their category and never expose the credential",
         id: "company." + kind,
         handler: (input, { signal }) => service.request(kind, input, signal),
       });
+
     shell.registerAgent({ ...agent, allowedTools: ["company.works"] });
     shell.registerAdapter(
       mockAI(({ signal: _signal, ...prompt }) => {
@@ -491,15 +524,18 @@ test("company API failures keep their category and never expose the credential",
       }),
     );
   });
+
   const bodies = [];
   for (const [kind, [status, code]] of Object.entries(kinds)) {
     const response = await call("tools/company." + kind + "/execute", {
       input: {},
     });
+
     assert.equal(response.statusCode, status, kind);
     assert.equal(response.json().error?.code, code);
     bodies.push(response.body);
   }
+
   const chat = await call("agents/helper/chat", { message: "Total?" });
   assert.equal(chat.json().data.text, "5");
   bodies.push(chat.body, (await call("executions")).body);

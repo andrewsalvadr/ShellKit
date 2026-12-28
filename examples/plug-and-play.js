@@ -66,6 +66,7 @@ const assistantBlocks = [
   "customer",
   "business",
 ];
+
 /** @type {[string,string[],import("@shellkit/core").Configuration?][]} */
 const applications = [
   ["Report timer, no AI or chat", ["reporting", "localRows"]],
@@ -80,6 +81,7 @@ const applications = [
     },
   ],
 ];
+
 for (const [title, blocks, configuration] of applications) {
   const shell = build(blocks, configuration);
   await shell.start();
@@ -94,11 +96,13 @@ for (const [title, blocks, configuration] of applications) {
         id: "owner",
         permissions: ["tools.execute", "reporting.read"],
       };
+
       const { output } = await shell.executeTool(
         "reporting.generate",
         {},
         { principal },
       );
+
       console.log("  report: ", output.count, "records");
     }
   } finally {
@@ -108,21 +112,27 @@ for (const [title, blocks, configuration] of applications) {
 
 // Ask what a block supports before unplugging it.
 const complete = build(assistantBlocks);
+
 const affected = complete
   .connections()
   .filter(({ provider, optional }) => provider === "calculator" && !optional);
+
 console.log("\nRemoving calculator affects:");
+
 for (const { type, id, needs } of affected)
   console.log("  " + type, id, "needs", needs);
+
 await complete.stop();
 
 // Removing it anyway fails before anything starts, and says what to change.
 const broken = build(assistantBlocks, {
   modules: { calculator: { enabled: false } },
 });
+
 assert.throws(broken.validate, (error) => {
   assert(error instanceof Error);
   console.log("\nExpected error:", error.message);
   return /module calculator is disabled/.test(error.message);
 });
+
 await broken.stop();

@@ -11,6 +11,7 @@ import { mockAI } from "@shellkit/testing";
 
 const token = randomUUID();
 let companyRequests = 0;
+
 const server = createServer((req, res) => {
   companyRequests++;
   if (
@@ -22,12 +23,15 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
+
   res.setHeader("content-type", "application/json");
   res.end(JSON.stringify({ cents: 12500, currency: "USD" }));
 });
+
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const shell = createShellKit();
+
 try {
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -38,6 +42,7 @@ try {
     token,
     endpoints: { today: { method: "GET", path: "/revenue", schema } },
   });
+
   shell.registerAdapter({ id: "company", capability: "revenue.read", service });
   shell.registerModule(
     defineModule({
@@ -57,6 +62,7 @@ try {
             cents: { type: "integer" },
             currency: { const: "USD" },
           }),
+
           /** Ask the company API for today's revenue. */
           handler: (input, ctx) =>
             ctx.dependencies["revenue.read"].request(
@@ -68,6 +74,7 @@ try {
       ],
     }),
   );
+
   const input = { period: "today" };
   shell.registerAdapter(
     mockAI(({ results }) =>
@@ -76,6 +83,7 @@ try {
         : { type: "tool", tool: "company.revenue", input },
     ),
   );
+
   const permissions = ["tools.execute", "revenue.read"];
   shell.registerAgent({
     id: "analyst",
@@ -85,6 +93,7 @@ try {
     permissions,
     allowedTools: ["company.revenue"],
   });
+
   await shell.start();
   const options = {
     principal: {
@@ -104,6 +113,7 @@ try {
     shell.executeTool("company.revenue", input, { principal: guest }),
     { code: "PERMISSION_DENIED" },
   );
+
   await assert.rejects(
     shell.executeTool(
       "company.revenue",
@@ -112,6 +122,7 @@ try {
     ),
     { code: "INVALID_INPUT" },
   );
+
   assert.equal(companyRequests, 0);
 
   const direct = await shell.executeTool("company.revenue", input, options);
@@ -132,6 +143,7 @@ try {
       "tool denied",
     ],
   );
+
   assert(!JSON.stringify([direct, reply, history]).includes(token));
   console.log("Direct call:", direct.output);
   console.log("Mock agent:", reply.text);

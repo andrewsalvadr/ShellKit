@@ -13,6 +13,7 @@ const input = { a: 2, b: 3 };
 const grants = ["tools.execute", "calculator.execute"];
 const guest = { id: "guest", permissions: [] };
 const denied = { code: "PERMISSION_DENIED" };
+
 const write = {
   ...calculator.tools[0],
   id: "demo.write",
@@ -35,6 +36,7 @@ test("missing or malformed callers are denied consistently across execution meth
       shell.executeTool("calculator.add", input, options),
       denied,
     );
+
     await assert.rejects(shell.invokeAgent("demo", "hello", options), denied);
     await assert.rejects(
       shell.dispatch({ type: "event", data: {} }, options),
@@ -55,6 +57,7 @@ test("callers without execution grants receive the same denial for unknown and r
     allowedTools: [],
     permissions: [],
   });
+
   await shell.start();
   t.after(() => shell.stop());
   for (const id of ["calculator.add", "missing.tool"])
@@ -62,11 +65,13 @@ test("callers without execution grants receive the same denial for unknown and r
       shell.executeTool(id, input, { principal: guest }),
       denied,
     );
+
   for (const id of ["demo", "unknown"])
     await assert.rejects(
       shell.invokeAgent(id, "hello", { principal: guest }),
       denied,
     );
+
   await assert.rejects(
     shell.invokeAgent("unknown", "hello", {
       principal: {
@@ -84,6 +89,7 @@ test("approval separation rejects both decisions by the requesting ID and rechec
     configuration: { requireIndependentReviewer: true },
     policy: () => permitted,
   });
+
   shell.registerTool(write);
   await shell.start();
   t.after(() => shell.stop());
@@ -91,16 +97,19 @@ test("approval separation rejects both decisions by the requesting ID and rechec
     id: "requester",
     permissions: [...grants, "approvals.resolve"],
   };
+
   const reviewer = { id: "reviewer", permissions: ["approvals.resolve"] };
   const { approvalId } = await shell.executeTool(write.id, input, {
     principal,
   });
+
   for (const decision of ["approve", "reject"])
     assert.throws(
       () =>
         shell.resolveApproval(approvalId, decision, structuredClone(principal)),
       denied,
     );
+
   assert.equal(shell.listApprovals(reviewer)[0].status, "pending");
   shell.resolveApproval(approvalId, "approve", reviewer);
   permitted = false;
@@ -108,6 +117,7 @@ test("approval separation rejects both decisions by the requesting ID and rechec
     shell.executeTool(write.id, input, { principal, approvalId }),
     denied,
   );
+
   assert.equal(shell.listApprovals(reviewer)[0].status, "approved");
   permitted = true;
   assert.equal(
@@ -121,18 +131,22 @@ test("HTTP approval separation uses authenticated identities even with multiple 
   const shell = createShellKit({
     configuration: { requireIndependentReviewer: true },
   });
+
   shell.registerTool(write);
   await shell.start();
   const requester = randomUUID(),
     alternate = randomUUID(),
     reviewer = randomUUID();
+
   const accounts = new Map([
     [requester, { id: "one", permissions: grants }],
     [alternate, { id: "one", permissions: ["approvals.resolve"] }],
     [reviewer, { id: "two", permissions: ["approvals.resolve"] }],
   ]);
+
   const api = await createApi(shell, { authenticate: bearer(accounts) });
   t.after(() => api.close());
+
   /** Send one request with this token. */
   const post = (path, token, payload) =>
     api.inject({
@@ -141,14 +155,17 @@ test("HTTP approval separation uses authenticated identities even with multiple 
       headers: { authorization: "Bearer " + token },
       payload,
     });
+
   const { approvalId } = (
     await post("tools/demo.write/execute", requester, { input })
   ).json().data;
+
   const path = "approvals/" + approvalId + "/resolve";
   assert.equal(
     (await post(path, alternate, { decision: "approve" })).statusCode,
     403,
   );
+
   assert.equal(
     (await post(path, reviewer, { decision: "approve" })).json().data
       .reviewerId,
@@ -162,6 +179,7 @@ test("extension diagnostics stay out of event responses and history", async (t) 
     "PRIVATE_UPSTREAM_CODE",
     "private detail",
   );
+
   shell.registerModule({
     id: "sample",
     name: "Sample",
@@ -177,11 +195,13 @@ test("extension diagnostics stay out of event responses and history", async (t) 
       },
     ],
   });
+
   await shell.start();
   const principal = {
     id: "tester",
     permissions: ["events.publish", "events.demo", "executions.read"],
   };
+
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
   const response = await api.inject({
@@ -189,11 +209,13 @@ test("extension diagnostics stay out of event responses and history", async (t) 
     url: "/api/v1/events",
     payload: { id: "one", type: "demo", data: {} },
   });
+
   assert.equal(response.json().data.outcomes[0].error, "EXECUTION_FAILED");
   const history = await api.inject({
     method: "GET",
     url: "/api/v1/executions",
   });
+
   assert.doesNotMatch(
     response.body + history.body,
     /PRIVATE_UPSTREAM_CODE|private detail/,
@@ -208,6 +230,7 @@ test("console replies do not forward custom error codes", async (t) => {
   channel.setup(async () => {
     throw new ShellKitError("PRIVATE_UPSTREAM_CODE", "private detail");
   });
+
   input.write("hello\n");
   assert.deepEqual(await reply.promise, { error: "EXECUTION_FAILED" });
 });
@@ -224,6 +247,7 @@ test("HTTP requests use the identity verified at authentication time", async (t)
       return account;
     },
   });
+
   t.after(() => api.close());
   // A host can refresh its account cache while Fastify is parsing the body.
   const body = new PassThrough();
@@ -235,6 +259,7 @@ test("HTTP requests use the identity verified at authentication time", async (t)
       payload: body,
     })
     .then((response) => response);
+
   await authenticated.promise;
   await new Promise((resolve) => setImmediate(resolve));
   account.permissions.push(...grants);
@@ -253,6 +278,7 @@ test("resource policy sees only effective agent grants and must explicitly allow
       // No decision for a restricted profile must deny the proposed call.
     },
   });
+
   shell.registerTool({
     ...calculator.tools[0],
     handler: () => {
@@ -260,9 +286,11 @@ test("resource policy sees only effective agent grants and must explicitly allow
       return { result: 5 };
     },
   });
+
   shell.registerAdapter(
     mockAI([{ type: "tool", tool: "calculator.add", input }]),
   );
+
   shell.registerAgent({
     id: "assistant",
     name: "Assistant",
@@ -271,6 +299,7 @@ test("resource policy sees only effective agent grants and must explicitly allow
     allowedTools: ["calculator.add"],
     permissions: grants,
   });
+
   await shell.start();
   t.after(() => shell.stop());
   const principal = {
@@ -282,11 +311,13 @@ test("resource policy sees only effective agent grants and must explicitly allow
       "records.all",
     ],
   };
+
   await shell.executeTool("calculator.add", input, { principal });
   await assert.rejects(
     shell.invokeAgent("assistant", "add", { principal }),
     denied,
   );
+
   assert.deepEqual(effective, grants);
   assert.equal(executions, 1);
 });

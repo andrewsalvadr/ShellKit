@@ -32,6 +32,7 @@ function threadKey(agentId, scope) {
     scope.source === undefined
       ? ["host", scope.conversationScope ?? null]
       : ["channel", scope.source];
+
   return JSON.stringify([
     "chat-v2",
     origin,
@@ -48,6 +49,7 @@ function threadKey(agentId, scope) {
  */
 export function conversations(storage) {
   const busy = new Set();
+
   /**
    * Load earlier messages of a conversation. If the permissions changed since
    * then, the old messages are deleted, because they may contain data the
@@ -58,17 +60,19 @@ export function conversations(storage) {
    * @returns {{user:string,assistant:string}[]} Earlier questions and answers.
    */
   function load(key, permissions, limit) {
+    /** @type {any} */
     const record = storage.get(key);
     if (record === undefined) return [];
     validateHistory(record, "INVALID_CONVERSATION");
     ensure(record.thread === key, "INVALID_CONVERSATION");
     if (
       record.permissions.length !== permissions.length ||
-      record.permissions.some((grant, index) => grant !== permissions[index])
+      permissions.some((grant, index) => grant !== record.permissions[index])
     ) {
       storage.delete(key);
       return [];
     }
+
     return record.turns.slice(-limit);
   }
 
@@ -79,7 +83,7 @@ export function conversations(storage) {
    * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
    * @param {string[]} grants - Permissions that the caller and the agent share.
    * @param {string} message - Checked text from the user.
-   * @param {Function} run - Asks the model, given all messages.
+   * @param {(messages:{role:string,text:string}[])=>any} run - Asks the model, given all messages.
    * @returns {Promise<any>} Reply text, or an approval ID when a person must decide first.
    */
   return async function turn(agent, scope, grants, message, run) {
@@ -102,6 +106,7 @@ export function conversations(storage) {
         { role: "user", text: user },
         { role: "assistant", text: assistant },
       ]);
+
       const result = await run([...messages, current]);
       if (result.text !== undefined) {
         turns.push({ user: message, assistant: result.text });
@@ -111,6 +116,7 @@ export function conversations(storage) {
           turns: turns.slice(-limit),
         });
       }
+
       return result;
     } finally {
       busy.delete(key);

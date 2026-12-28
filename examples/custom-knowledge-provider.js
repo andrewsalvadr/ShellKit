@@ -11,6 +11,7 @@ const faq = {
   title: "FAQ",
   text: "Hours are posted weekly.",
 };
+
 // Only the local repository knows who may see the draft.
 const documents = [
   {
@@ -27,6 +28,7 @@ const documents = [
     owner: "editor",
   },
 ];
+
 const library = defineKnowledgeProvider({
   id: "library",
   /** Filter by document access before ranking or limiting results. */
@@ -70,15 +72,22 @@ async function compareReaders(adapter) {
           "knowledge.handbook.read",
         ],
       };
+
       const { output } = await shell.executeTool(
         "knowledge.search",
         { collection: "handbook", query: "hours", limit: 2 },
         { principal },
       );
-      const ids = output.map((row) => row.sourceId);
+
+      const ids = output.map(
+        (/** @type {import("@shellkit/contracts").Source} */ row) =>
+          row.sourceId,
+      );
+
       console.log(adapter.id, id, ids);
       results.push(ids);
     }
+
     return results;
   } finally {
     await shell.stop();
@@ -89,4 +98,5 @@ assert.deepEqual(await compareReaders(mockKnowledge([faq])), [
   ["faq"],
   ["faq"],
 ]);
+
 assert.deepEqual(await compareReaders(library), [["faq"], ["faq", "draft"]]);

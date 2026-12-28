@@ -6,6 +6,7 @@ import { createShellKit } from "@shellkit/core";
 import { createApi, bearer } from "@shellkit/api";
 import { mockAI } from "@shellkit/testing";
 import { calculator, reporting } from "@shellkit/examples";
+
 test("API authentication, schemas, execution, review and redaction", async (t) => {
   const shell = createShellKit();
   shell.registerModule(calculator);
@@ -15,6 +16,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     capability: "records.read",
     service: { list: () => [] },
   });
+
   shell.registerTool({
     ...calculator.tools[0],
     id: "demo.fail",
@@ -22,6 +24,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
       throw Error("secret-private");
     },
   });
+
   shell.registerAdapter(mockAI());
   shell.registerAgent({
     id: "demo",
@@ -31,6 +34,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     allowedTools: [],
     permissions: [],
   });
+
   await shell.start();
   const token = randomUUID(),
     guest = randomUUID();
@@ -50,6 +54,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
       "approvals.resolve",
     ],
   };
+
   const app = await createApi(shell, {
     authenticate: bearer(
       new Map([
@@ -58,7 +63,9 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
       ]),
     ),
   });
+
   t.after(() => app.close());
+
   /** Send one request and return its status and data. */
   const call = async (path, payload = undefined, key = token) =>
     app.inject({
@@ -67,6 +74,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
       headers: { authorization: "Bearer " + key },
       payload,
     });
+
   assert.equal(Object.keys(app.swagger().paths).length, 11);
   assert.equal((await call("health", undefined, "")).statusCode, 401);
   assert.equal((await call("tools", undefined, guest)).statusCode, 403);
@@ -85,6 +93,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
       .correlationId,
     result.correlationId,
   );
+
   assert.equal((await call("executions?limit=1")).json().data.length, 1);
   const error = await call("tools/demo.fail/execute", { input });
   assert.equal(error.statusCode, 500);
@@ -93,6 +102,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     (await call("agents/demo/chat", { message: "test" })).json().data.text,
     "Hello from mock AI",
   );
+
   const event = { id: "one", type: "report.requested", data: {} };
   assert.equal((await call("events", event, guest)).statusCode, 403);
   const dispatched = (await call("events", event)).json().data;
@@ -100,6 +110,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
   const handlerRecord = (
     await call("executions/" + dispatched.outcomes[0].executionId)
   ).json().data;
+
   assert.equal(handlerRecord.eventId, event.id);
   assert.equal(handlerRecord.parentExecutionId, dispatched.executionId);
   assert.equal(handlerRecord.correlationId, dispatched.correlationId);
@@ -111,10 +122,12 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     (await call(resolve, { decision: "approve" }, guest)).statusCode,
     403,
   );
+
   assert.equal(
     (await call(resolve, { decision: "approve" })).json().data.status,
     "approved",
   );
+
   assert.equal(
     (await call(notify, { input: {}, approvalId })).json().data.status,
     "succeeded",
@@ -136,13 +149,16 @@ async function secured(t, settings = {}, tools = []) {
     id: "caller",
     permissions: ["tools.execute", "calculator.execute"],
   };
+
   const app = await createApi(shell, {
     authenticate: bearer(new Map([["valid", principal]])),
     ...settings,
   });
+
   t.after(() => app.close());
   return app;
 }
+
 const valid = { authorization: "Bearer valid" };
 
 test("failed logins and unknown routes consume the request limit", async (t) => {
@@ -160,6 +176,7 @@ test("failed logins and unknown routes consume the request limit", async (t) => 
     assert.equal(limited.json().error.code, "RATE_LIMIT");
     assert.ok(limited.headers["retry-after"]);
   }
+
   // A blocked address stays blocked with a valid credential. Others are unaffected.
   for (const [remoteAddress, status] of [
     ["10.0.0.1", 429],
@@ -170,6 +187,7 @@ test("failed logins and unknown routes consume the request limit", async (t) => 
       headers: valid,
       remoteAddress,
     });
+
     assert.equal(statusCode, status);
   }
 });
@@ -189,6 +207,7 @@ test("router rejections use the standard envelope and every valid ID is reachabl
   const id = "calculator." + "a".repeat(117);
   assert.equal(id.length, 128);
   const app = await secured(t, {}, [{ ...calculator.tools[0], id }]);
+
   /** Run a tool over REST. */
   const send = (toolId) =>
     app.inject({
@@ -197,6 +216,7 @@ test("router rejections use the standard envelope and every valid ID is reachabl
       headers: valid,
       payload: { input: { a: 1, b: 2 } },
     });
+
   assert.equal((await send(id)).json().data.output.result, 3);
   for (const invalid of ["%zz", id + "a"]) {
     const response = await send(invalid);

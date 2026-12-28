@@ -14,10 +14,12 @@ test("validation identifies a service with a missing or non-callable method", as
     capability: "records.read",
     service: { list: [] },
   });
+
   assert.throws(shell.validate, {
     code: "INVALID_CAPABILITY",
     message: "reporting requires list() on records.read from broken",
   });
+
   await assert.rejects(shell.start(), { code: "INVALID_CAPABILITY" });
   assert.equal(shell.health().state, "created");
   await shell.stop();
@@ -31,16 +33,19 @@ test("an optional provider can be omitted, but must satisfy the contract when pr
     capability: "records.read",
     service: { list: () => [] },
   });
+
   assert.doesNotThrow(shell.validate);
   shell.registerAdapter({
     id: "wrong",
     capability: "messaging.send",
     service: {},
   });
+
   assert.throws(
     shell.validate,
     /reporting requires send\(\) on messaging.send from wrong/,
   );
+
   await shell.stop();
 });
 
@@ -53,6 +58,7 @@ test("invalid module exports roll back before dependent setup", async () => {
       calls.push("consumer");
     },
   });
+
   shell.registerModule({
     id: "rows",
     name: "Records",
@@ -62,10 +68,12 @@ test("invalid module exports roll back before dependent setup", async () => {
       calls.push("provider");
       return { "records.read": {} };
     },
+
     dispose() {
       calls.push("disposed");
     },
   });
+
   assert.doesNotThrow(shell.validate);
   await assert.rejects(shell.start(), { code: "INVALID_CAPABILITY" });
   assert.deepEqual(calls, ["provider", "disposed"]);
@@ -79,6 +87,7 @@ test("a standalone tool can use a class method supplied by a module", async () =
       return [];
     }
   }
+
   const shell = createShellKit();
   shell.registerTool(knowledgeSearch);
   shell.registerModule({
@@ -88,16 +97,19 @@ test("a standalone tool can use a class method supplied by a module", async () =
     provides: ["knowledge.search"],
     setup: () => ({ "knowledge.search": new References() }),
   });
+
   await shell.start();
   const principal = {
     id: "reader",
     permissions: ["tools.execute", "knowledge.search", "knowledge.public.read"],
   };
+
   const result = await shell.executeTool(
     "knowledge.search",
     { query: "hours", collection: "public" },
     { principal },
   );
+
   assert.deepEqual(result.output, []);
   await shell.stop();
 });
@@ -130,6 +142,7 @@ test("reusing a host manifest cannot rewrite another host's access rules or task
     sideEffect: "read-only",
     handler: (input) => input.value,
   };
+
   const manifest = {
     id: "demo",
     name: "Demo",
@@ -144,6 +157,7 @@ test("reusing a host manifest cannot rewrite another host's access rules or task
       },
     ],
   };
+
   first.registerModule(manifest);
   tool.requiredPermissions[0] = "public.read";
   tool.inputSchema.properties.value.type = "string";
@@ -157,9 +171,11 @@ test("reusing a host manifest cannot rewrite another host's access rules or task
       permissions: ["tools.execute", "public.read", "executions.read"],
     },
   };
+
   await assert.rejects(first.executeTool(tool.id, { value: 1 }, options), {
     code: "PERMISSION_DENIED",
   });
+
   tool.requiredPermissions.length = 0;
   await assert.rejects(
     second.executeTool(
@@ -169,17 +185,21 @@ test("reusing a host manifest cannot rewrite another host's access rules or task
     ),
     { code: "PERMISSION_DENIED" },
   );
+
   assert.equal(
     (await second.executeTool(tool.id, { value: "test" }, options)).output,
     "test",
   );
+
   const reader = {
     principal: { id: "staff", permissions: ["tools.execute", "private.read"] },
   };
+
   assert.equal(
     (await first.executeTool(tool.id, { value: 1 }, reader)).output,
     1,
   );
+
   await clock.advance(10);
   const [task] = first.history(options.principal);
   assert.equal(task.kind, "schedule");
