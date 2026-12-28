@@ -1,4 +1,4 @@
-// Reference agents and a console transport for trusted local development.
+// Two example agents with different access, and a channel for chatting in the terminal.
 import { publicErrorCode } from "@shellkit/contracts";
 import { defineAgent } from "@shellkit/sdk";
 import { createInterface } from "node:readline";
@@ -37,12 +37,12 @@ export const business = defineAgent({
 });
 
 /**
- * Bind the local terminal to one trusted principal.
- * @param {string} agentId - Fixed route.
- * @param {import('@shellkit/contracts').Principal} principal - Local identity.
- * @param {NodeJS.ReadableStream} [input] - Text input.
- * @param {Function} [write] - Reply sink.
- * @returns {import('@shellkit/contracts').Channel}
+ * Create a channel for chatting in the terminal.
+ * @param {string} agentId - Agent that answers.
+ * @param {import('@shellkit/contracts').Principal} principal - Person at the keyboard.
+ * @param {NodeJS.ReadableStream} [input] - Where the text comes from.
+ * @param {Function} [write] - Where replies are printed.
+ * @returns {import('@shellkit/contracts').Channel} Channel for registerChannel.
  */
 export function consoleChannel(
   agentId,
@@ -53,10 +53,11 @@ export function consoleChannel(
   let reader;
   return {
     id: "console",
+    /** Recognize only the local user. */
     identify: (id) => (id === "local" ? principal : undefined),
     /**
-     * Read lines and deliver normalized replies.
-     * @param {Function} receive - Runtime callback.
+     * Send each typed line to the agent and print the reply.
+     * @param {Function} receive - Sends a message to the runtime.
      */
     setup(receive) {
       reader = createInterface({ input });
@@ -75,6 +76,7 @@ export function consoleChannel(
         }
       });
     },
+    /** Stop reading from the terminal. */
     dispose: () => reader?.close(),
   };
 }

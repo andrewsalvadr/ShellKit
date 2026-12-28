@@ -1,12 +1,12 @@
-// Keep registration mistakes readable. Error text for single blocks comes from contracts.
+// Find setup mistakes early and explain them clearly.
 import { ensure } from "@shellkit/contracts";
 
 /**
- * Reserve a unique registry slot.
- * @param {Map} registry - Instance index.
- * @param {string} id - Lookup key.
- * @param {any} value - Trusted definition.
- * @param {string} kind - Readable registry name for the error.
+ * Store a block under its ID and refuse a second block with the same ID.
+ * @param {Map} registry - List that receives the block.
+ * @param {string} id - Block ID.
+ * @param {any} value - Block to store.
+ * @param {string} kind - Block type for the error message.
  */
 export function add(registry, id, value, kind) {
   ensure(
@@ -18,8 +18,8 @@ export function add(registry, id, value, kind) {
 }
 
 /**
- * Reject misspelled host settings. Ignoring one could silently run the host
- * without its policy or storage.
+ * Refuse misspelled settings. If a typing mistake in "policy" were ignored,
+ * the host would run without its protection.
  * @param {any} settings - Value passed to createShellKit.
  */
 export function checkSettings(settings) {

@@ -44,6 +44,7 @@ async function fixture(t, changes = {}, settings = {}) {
   shell.registerTool({ ...tool, ...changes });
   await shell.start();
   t.after(() => shell.stop());
+  /** Run the write tool, with an optional approval ID. */
   const run = (approvalId, args = input, options = {}) =>
     shell.executeTool(tool.id, args, {
       principal,
@@ -85,6 +86,7 @@ test("rejected and expired keys cannot silently generate fresh requests", async 
   const { approvalId } = await run();
   shell.resolveApproval(approvalId, "reject", reviewer);
   await assert.rejects(run(), { code: "APPROVAL_INVALID" });
+  /** Run a different action with its own key. */
   const next = () => run(undefined, input, { idempotencyKey: "next" });
   const pending = await next();
   shell.resolveApproval(pending.approvalId, "approve", reviewer);
@@ -220,6 +222,7 @@ test("a storage failure before the claim leaves the approval usable", async (t) 
 test("an event and a timer can propose the same keyed action without overriding identity", async (t) => {
   const clock = manualClock(),
     shell = createShellKit({ clock });
+  /** Ask for the same write from inside a handler. */
   const request = (ctx) =>
     ctx.executeTool(tool.id, input, {
       idempotencyKey: key,
@@ -257,6 +260,7 @@ test("HTTP retries return the pending ID and require an explicit approved resubm
   const { shell } = await fixture(t);
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
+  /** Send the write over REST, with an optional approval ID. */
   const send = (approvalId) =>
     api.inject({
       method: "POST",

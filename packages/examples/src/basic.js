@@ -1,4 +1,4 @@
-// Small modules used to demonstrate direct calls without an AI provider.
+// Two very small modules, greeter and calculator. Start here to see how a module is written.
 import { fields, label } from "@shellkit/contracts";
 import { defineModule } from "@shellkit/sdk";
 export const greeter = defineModule({
@@ -14,6 +14,7 @@ export const greeter = defineModule({
       requiredPermissions: ["greeter.use"],
       inputSchema: fields({ name: label }),
       outputSchema: fields({ greeting: label }),
+      /** Return a greeting for the given name. */
       handler: ({ name }) => ({ greeting: "Hello, " + name + "!" }),
     },
   ],
@@ -32,6 +33,7 @@ export const calculator = defineModule({
       requiredPermissions: ["calculator.execute"],
       inputSchema: fields({ a: number, b: number }),
       outputSchema: fields({ result: number }),
+      /** Add the two numbers. */
       handler: ({ a, b }) => ({ result: a + b }),
     },
   ],

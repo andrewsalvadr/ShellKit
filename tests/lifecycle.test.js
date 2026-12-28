@@ -64,6 +64,7 @@ for (const phase of ["module", "channel"]) {
       const entered = Promise.withResolvers(),
         release = Promise.withResolvers(),
         calls = [];
+      /** Wait until the test allows the step to finish. */
       const block = async () => {
         entered.resolve();
         await release.promise;

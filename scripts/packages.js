@@ -1,4 +1,5 @@
-// Verify actual npm archives in an independent project, without publishing or fetching packages.
+// Pack all packages, install them in a temporary project and check that they work there. Nothing
+// is published.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

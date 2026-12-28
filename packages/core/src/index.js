@@ -1,4 +1,4 @@
-// Composition root. Each host gets independent registries, state, timers and cleanup.
+// Start reading here. createShellKit puts all parts together and offers the public functions.
 import { checks, ensure, explain } from "@shellkit/contracts";
 import { orchestration } from "./agents.js";
 import { automation } from "./events.js";
@@ -18,9 +18,10 @@ export { ShellKitError } from "@shellkit/contracts";
  */
 
 /**
- * Copy only trusted public fields, excluding internal recursion and agent flags.
- * @param {Options} options - Host assertion.
- * @returns {Options}
+ * Check who is calling and keep only the options a host may set. Internal
+ * details, such as the current agent, can never be passed in from outside.
+ * @param {Options} options - Options from the host, including the verified caller.
+ * @returns {Options} Clean copy of the allowed options.
  */
 function caller(options) {
   ensure(
@@ -50,9 +51,10 @@ function caller(options) {
 }
 
 /**
- * Compose one runtime.
- * @param {Settings} [settings] - Host-owned policy, clock, storage and public config.
- * @returns Runtime facade.
+ * Create one ShellKit runtime. Every runtime has its own blocks, records,
+ * timers and approvals, so two of them never affect each other.
+ * @param {Settings} [settings] - Host settings, such as configuration, policy, storage and clock.
+ * @returns Methods the host uses to register blocks, start, run work and stop.
  */
 export function createShellKit(settings = {}) {
   checkSettings(settings);
@@ -82,7 +84,7 @@ export function createShellKit(settings = {}) {
       retention,
       onError: settings.onHistoryError,
     }),
-    /** Read the host clock and refuse values that cannot be recorded. */
+    /** Read the current time and refuse a value that is not a usable number. */
     now() {
       const time = clock ? clock.now() : Date.now();
       ensure(
@@ -100,12 +102,15 @@ export function createShellKit(settings = {}) {
   const { mutable, onDispose, initialize, start, stop, health, running } =
     lifecycle(env, registry, invoke, events.schedule);
   env.running = running;
-  /** Validate all references without starting services. */
+  /**
+   * Check that all enabled blocks fit together without starting anything.
+   * Returns the names of the available capabilities.
+   */
   function validate() {
     mutable();
     return [...registry.build().owners.keys()];
   }
-  /** Explain an early or late call instead of reporting only a code. */
+  /** Stop a call that arrives before start() or after stop(), and explain why. */
   function ready() {
     ensure(
       env.running(),
@@ -121,24 +126,25 @@ export function createShellKit(settings = {}) {
     start,
     stop,
     /**
-     * Register trusted business logic.
-     * @param {import('@shellkit/contracts').Module} item - Manifest.
+     * Add a module, which is a group of related tools, events and schedules.
+     * @param {import('@shellkit/contracts').Module} item - Module definition.
      */
     registerModule(item) {
       mutable();
       registry.registerModule(item);
     },
     /**
-     * Register an independent operation.
-     * @param {import('@shellkit/contracts').Tool} item - Tool.
+     * Add a single tool that does not belong to a module.
+     * @param {import('@shellkit/contracts').Tool} item - Tool definition.
      */
     registerTool(item) {
       mutable();
       registry.registerTool(item);
     },
     /**
-     * Bind a provider.
-     * @param {import('@shellkit/contracts').Adapter} item - Adapter.
+     * Add an adapter, which connects an outside service such as an AI model.
+     * Its dispose function runs when the runtime stops.
+     * @param {import('@shellkit/contracts').Adapter} item - Adapter definition.
      */
     registerAdapter(item) {
       mutable();
@@ -146,23 +152,24 @@ export function createShellKit(settings = {}) {
       onDispose(() => item.dispose?.());
     },
     /**
-     * Add a profile.
-     * @param {import('@shellkit/contracts').Agent} item - Access rules.
+     * Add an agent profile with its instructions, tools and permissions.
+     * @param {import('@shellkit/contracts').Agent} item - Agent definition.
      */
     registerAgent(item) {
       mutable();
       registry.registerAgent(item);
     },
     /**
-     * Add a trusted transport.
-     * @param {import('@shellkit/contracts').Channel} item - Channel.
+     * Add a channel, which receives messages and returns replies.
+     * @param {import('@shellkit/contracts').Channel} item - Channel definition.
      */
     registerChannel(item) {
       mutable();
       registry.registerChannel(item);
     },
     /**
-     * List IDs without exposing credentials or instructions.
+     * List the IDs of the enabled blocks. Instructions and credentials are
+     * left out.
      * @returns {Record<string,string[]>}
      */
     inspect() {
@@ -184,8 +191,8 @@ export function createShellKit(settings = {}) {
       );
     },
     /**
-     * Show which block supplies each need. Filter by provider to see what
-     * depends on a block before removing it.
+     * Show which block supplies what another block needs. Filter by provider
+     * to see what would stop working before you remove a block.
      * @returns {import('@shellkit/contracts').Connection[]}
      */
     connections() {
@@ -195,32 +202,33 @@ export function createShellKit(settings = {}) {
     /** Report lifecycle state without configuration details. */
     health,
     /**
-     * Execute without a model.
-     * @param {string} id - Tool.
-     * @param {unknown} input - Arguments.
-     * @param {Options} options - Trusted caller.
-     * @returns {Promise<import('@shellkit/contracts').Result>}
+     * Run one tool directly, without AI.
+     * @param {string} id - Tool ID, such as calculator.add.
+     * @param {unknown} input - Arguments for the tool.
+     * @param {Options} options - The verified caller and optional keys.
+     * @returns {Promise<import('@shellkit/contracts').Result>} Status, IDs and the output, or an approval ID when a person must decide first.
      */
     async executeTool(id, input, options) {
       ready();
       return tools.execute(id, input, caller(options));
     },
     /**
-     * Ask a configured profile.
-     * @param {string} id - Agent.
-     * @param {string} message - User text.
-     * @param {Options} options - Caller scope.
-     * @returns {Promise<{status:string,executionId:string,correlationId:string,text?:string,approvalId?:string,toolCalls?:number}>}
+     * Send one message to an agent and wait for its reply.
+     * @param {string} id - Agent ID.
+     * @param {string} message - Text from the user.
+     * @param {Options} options - The verified caller and optional conversation ID.
+     * @returns {Promise<{status:string,executionId:string,correlationId:string,text?:string,approvalId?:string,toolCalls?:number}>} Reply text, or an approval ID when a person must decide first.
      */
     async invokeAgent(id, message, options) {
       ready();
       return invoke(id, message, caller(options));
     },
     /**
-     * Publish a validated event.
-     * @param {import('@shellkit/contracts').Event} event - Envelope.
-     * @param {Options} options - Publisher.
-     * @returns {Promise<import('@shellkit/contracts').DispatchResult>}
+     * Announce that something happened and run every handler that listens for
+     * it.
+     * @param {import('@shellkit/contracts').Event} event - Event type and data.
+     * @param {Options} options - The verified sender.
+     * @returns {Promise<import('@shellkit/contracts').DispatchResult>} Overall status and the result of each handler.
      */
     async dispatch(event, options) {
       ready();
@@ -228,9 +236,9 @@ export function createShellKit(settings = {}) {
       return events.dispatch(event, { principal, signal, correlationId });
     },
     /**
-     * Inspect completed work, newest first.
-     * @param {Principal} principal - Auditor.
-     * @returns {import('@shellkit/contracts').Execution[]}
+     * List finished work, newest first.
+     * @param {Principal} principal - Caller who needs the executions.read permission.
+     * @returns {import('@shellkit/contracts').Execution[]} Copies of the stored records.
      */
     history(principal) {
       authorize(principal, ["executions.read"]);

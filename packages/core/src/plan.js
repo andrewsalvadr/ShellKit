@@ -1,26 +1,28 @@
-// Connect the enabled blocks before running any plugin code. A failed check leaves no live hooks.
+// Connect the LEGO blocks: check what each one needs, find who provides it and choose the setup
+// order.
 import { ensure, explain, validator } from "@shellkit/contracts";
 import { add } from "./diagnostics.js";
 import { serviceRegistry } from "./services.js";
 
 /**
- * Read a block's on or off switch. Registered blocks are on by default.
- * @param {Record<string,any>} settings - One configuration section.
+ * Find the host's settings for one block. A block without settings is switched
+ * on.
+ * @param {Record<string,any>} settings - One section of the configuration.
  * @param {string} id - Block ID.
- * @returns {any} Host settings, or an empty object.
+ * @returns {any} Settings of the block, or an empty object.
  */
 function settingsFor(settings = {}, id) {
   return Object.hasOwn(settings, id) ? settings[id] : {};
 }
 
 /**
- * Keep registered blocks that the host has not switched off. A setting for an
- * unknown ID fails, so a typo cannot leave a block running unnoticed.
- * @param {Map<string,any>} registered - Every registered block.
- * @param {Record<string,any>|undefined} settings - One configuration section.
- * @param {string} kind - Readable block type.
- * @param {string} code - Error category for an unknown ID.
- * @returns {Map<string,any>} Enabled blocks in registration order.
+ * Keep only the blocks that are switched on. A setting for an unknown block is
+ * an error. Otherwise a typing mistake could leave a block running unnoticed.
+ * @param {Map<string,any>} registered - All registered blocks of one type.
+ * @param {Record<string,any>|undefined} settings - One section of the configuration.
+ * @param {string} kind - Block type for the error message.
+ * @param {string} code - Error code for an unknown block.
+ * @returns {Map<string,any>} Enabled blocks in the order they were registered.
  */
 function enabledBlocks(registered, settings, kind, code) {
   for (const id of Object.keys(settings ?? {}))
@@ -37,10 +39,10 @@ function enabledBlocks(registered, settings, kind, code) {
 }
 
 /**
- * Compile a tool's schemas once.
+ * Add a tool to the plan and prepare its input and output checks.
  * @param {any} plan - Plan being built.
- * @param {any} tool - Validated definition.
- * @param {any} [owner] - Enclosing module.
+ * @param {any} tool - Checked tool definition.
+ * @param {any} [owner] - Module that contains the tool, if there is one.
  */
 function addTool(plan, tool, owner) {
   const compiled = {
@@ -53,9 +55,9 @@ function addTool(plan, tool, owner) {
 }
 
 /**
- * Check a module's settings and index everything it contributes.
+ * Check a module's settings and add everything it contains to the plan.
  * @param {any} plan - Plan being built.
- * @param {any} module - Enabled manifest.
+ * @param {any} module - Enabled module.
  * @param {object} config - Host settings for this module.
  */
 function addModule(plan, module, config) {
@@ -84,11 +86,11 @@ function addModule(plan, module, config) {
 }
 
 /**
- * Give each capability exactly one provider, so registration order never
- * decides which service receives private data.
+ * Remember who provides a capability. Only one block may provide each one.
+ * Otherwise the registration order would decide where private data goes.
  * @param {any} plan - Plan being built.
- * @param {string} capability - Declared service name.
- * @param {any} provider - Module or adapter.
+ * @param {string} capability - Name of the service, such as records.read.
+ * @param {any} provider - Module or adapter that supplies it.
  */
 function addProvider(plan, capability, provider) {
   const current = plan.owners.get(capability);
@@ -101,11 +103,11 @@ function addProvider(plan, capability, provider) {
 }
 
 /**
- * Explain a missing block. A disabled module is the most common cause.
- * @param {Map<string,any>} registered - Every registered module.
- * @param {(module:any)=>boolean|undefined} supplies - Finds the block in a manifest.
- * @param {string} advice - Suggestion when no module supplies it.
- * @returns {string} Sentence ending for the error message.
+ * Explain why something is missing. Often its module was only switched off.
+ * @param {Map<string,any>} registered - Every registered module, used to write helpful errors.
+ * @param {(module:any)=>boolean|undefined} supplies - Tells whether a module contains the missing item.
+ * @param {string} advice - Text to use when no module contains it.
+ * @returns {string} End of the error message.
  */
 function missingReason(registered, supplies, advice) {
   const module = [...registered.values()].find(supplies);
@@ -113,19 +115,19 @@ function missingReason(registered, supplies, advice) {
 }
 
 /**
- * Order modules so providers start before their consumers, and record who
- * depends on whom.
+ * Check that every requirement is met and find the right setup order. A
+ * provider is always set up before the blocks that use it.
  * @param {any} plan - Plan being built.
- * @param {Map<string,any>} registered - Every registered module, for error hints.
+ * @param {Map<string,any>} registered - Every registered module, used to write helpful errors.
  * @returns {any[]} Modules in setup order.
  */
 function resolveRequirements(plan, registered) {
   const visiting = new Set(),
     done = new Set();
   /**
-   * Walk prerequisites first so setup can safely use their exports.
-   * @param {any} item - Module or tool with requirements.
-   * @param {'module'|'tool'} type - Consumer type.
+   * Check one block after first checking everything it depends on.
+   * @param {any} item - Module or tool.
+   * @param {'module'|'tool'} type - Whether the item is a module or a tool.
    */
   function visit(item, type) {
     if (done.has(item)) return;
@@ -164,22 +166,23 @@ function resolveRequirements(plan, registered) {
 }
 
 /**
- * Remember one link between blocks for connections().
+ * Save one connection, so connections() can show it.
  * @param {any} plan - Plan being built.
- * @param {'module'|'tool'|'agent'|'handler'} type - Consumer type.
- * @param {string} id - Consumer ID.
- * @param {string} needs - Capability, tool or event name.
- * @param {any} provider - Block that supplies it, if present.
- * @param {boolean} [optional] - Whether the consumer works without it.
+ * @param {'module'|'tool'|'agent'|'handler'} type - Type of the block that needs something.
+ * @param {string} id - ID of that block.
+ * @param {string} needs - Name of the service, tool or event it needs.
+ * @param {any} provider - Block that supplies it, if there is one.
+ * @param {boolean} [optional] - True if the block also works without it.
  */
 function connect(plan, type, id, needs, provider, optional = false) {
   plan.connections.push({ type, id, needs, provider: provider?.id, optional });
 }
 
 /**
- * Drop optional handlers whose event is absent. Any other unknown event fails.
+ * Connect event handlers to their events. An optional handler is left out if
+ * its event does not exist. Any other missing event is an error.
  * @param {any} plan - Plan being built.
- * @param {Map<string,any>} registered - Every registered module, for error hints.
+ * @param {Map<string,any>} registered - Every registered module, used to write helpful errors.
  */
 function connectHandlers(plan, registered) {
   for (const [id, handler] of plan.handlers) {
@@ -205,9 +208,9 @@ function connectHandlers(plan, registered) {
 }
 
 /**
- * Check that each enabled agent has its provider and every allowed tool.
+ * Check that each agent's AI provider and allowed tools exist.
  * @param {any} plan - Plan being built.
- * @param {Map<string,any>} registered - Every registered module, for error hints.
+ * @param {Map<string,any>} registered - Every registered module, used to write helpful errors.
  */
 function connectAgents(plan, registered) {
   for (const { id, aiProvider, allowedTools } of plan.agents.values()) {
@@ -244,10 +247,11 @@ function connectAgents(plan, registered) {
 }
 
 /**
- * Resolve everything the host enabled into one executable plan.
- * @param {{modules:Map,tools:Map,agents:Map,channels:Map,adapters:Map}} registered - Host registrations.
- * @param {any} configuration - Validated settings.
- * @returns {any} Fresh plan with lookup tables, setup order and connections.
+ * Connect all enabled blocks before any of their code runs. If something is
+ * missing, startup stops here and nothing needs to be cleaned up.
+ * @param {{modules:Map,tools:Map,agents:Map,channels:Map,adapters:Map}} registered - All registered blocks.
+ * @param {any} configuration - Checked host configuration.
+ * @returns {any} Plan with all blocks, their setup order and connections.
  */
 export function buildPlan(registered, configuration) {
   const { modules, agents, channels } = configuration;

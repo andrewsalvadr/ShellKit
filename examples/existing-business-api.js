@@ -57,6 +57,7 @@ try {
             cents: { type: "integer" },
             currency: { const: "USD" },
           }),
+          /** Ask the company API for today's revenue. */
           handler: (input, ctx) =>
             ctx.dependencies["revenue.read"].request(
               "today",

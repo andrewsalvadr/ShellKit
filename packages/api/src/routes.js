@@ -1,12 +1,13 @@
-// Map REST requests to the public runtime facade. Business rules stay in tools.
+// All REST routes. Each one calls a public ShellKit function and contains no business rules.
 import { authorize } from "@shellkit/core";
 import { ensure, fields, identifier, label } from "@shellkit/contracts";
 import * as schemas from "./schemas.js";
 
 /**
- * Stop a chat turn, and its model spending, when nobody can receive the reply.
- * @param {import('fastify').FastifyReply} reply - Response owned by the client.
- * @returns {AbortSignal} Aborts only if the connection closes before the reply.
+ * Cancel a chat turn when the client disconnects, so no more model calls are
+ * paid for.
+ * @param {import('fastify').FastifyReply} reply - Reply to the client.
+ * @returns {AbortSignal} Signal that is triggered by an early disconnect.
  */
 function disconnectSignal(reply) {
   const controller = new AbortController();
@@ -17,25 +18,27 @@ function disconnectSignal(reply) {
 }
 
 /**
- * Register every operation. Each handler receives a server-verified identity
- * and a server-generated correlation ID, never values from the request body.
- * @param {import('fastify').FastifyInstance} app - Server with authentication hooks.
- * @param {ReturnType<import('@shellkit/core').createShellKit>} shell - Public facade.
- * @param {(request:object)=>import('@shellkit/contracts').Principal} identify - Verified identity lookup.
+ * Add all REST routes to the server. The caller always comes from the login,
+ * never from the request body.
+ * @param {import('fastify').FastifyInstance} app - Web server with the login check.
+ * @param {ReturnType<import('@shellkit/core').createShellKit>} shell - ShellKit runtime.
+ * @param {(request:object)=>import('@shellkit/contracts').Principal} identify - Returns the caller of a request.
  */
 export function registerRoutes(app, shell, identify) {
   /**
-   * Share route schemas with OpenAPI and wrap results.
-   * @param {'GET'|'POST'} method - Verb.
-   * @param {string} path - Relative path.
-   * @param {{summary:string,data:object,params?:object,body?:object,querystring?:object}} schema - Request shape and the response data shape.
-   * @param {Function} handle - Authorized operation.
+   * Add one route with its input checks, documentation and standard reply
+   * shape.
+   * @param {'GET'|'POST'} method - HTTP method.
+   * @param {string} path - Path after /api/v1/.
+   * @param {{summary:string,data:object,params?:object,body?:object,querystring?:object}} schema - Shape of the request and of the reply data.
+   * @param {Function} handle - Does the work for this route.
    */
   function route(method, path, { data, ...schema }, handle) {
     app.route({
       method,
       url: "/api/v1/" + path,
       schema: { ...schema, response: schemas.responses(data) },
+      /** Do the work and wrap the result in the standard reply. */
       handler: async (request, reply) => {
         const caller = {
           principal: identify(request),

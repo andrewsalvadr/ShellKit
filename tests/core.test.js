@@ -148,6 +148,7 @@ test("approval binding, expiry, rejection, reauthorization and single consumptio
     handler: () => ++count,
   });
   await a.start();
+  /** Run the write tool, with an optional approval ID. */
   const run = (approvalId, text = "one", p = principal) =>
     a.executeTool(tool.id, { text }, { principal: p, approvalId });
   const { approvalId: id, status } = await run();

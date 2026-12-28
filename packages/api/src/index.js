@@ -1,4 +1,4 @@
-// Optional HTTP boundary. Only the authenticator can assign a principal.
+// Optional REST API. Other programs can use ShellKit over HTTP after a login check.
 import Fastify from "fastify";
 import swagger from "@fastify/swagger";
 import rateLimit from "@fastify/rate-limit";
@@ -15,9 +15,10 @@ import { registerRoutes } from "./routes.js";
  */
 
 /**
- * Local bearer lookup.
- * @param {Map<string,Principal>} identities - Server-held opaque token map.
- * @returns {(header?:string)=>Principal|undefined}
+ * Create a simple login check for local development. It looks up a token and
+ * returns the caller it belongs to.
+ * @param {Map<string,Principal>} identities - Known tokens and their callers.
+ * @returns {(header?:string)=>Principal|undefined} Function for the authenticate setting.
  */
 export function bearer(identities) {
   return (header) => {
@@ -28,10 +29,11 @@ export function bearer(identities) {
 }
 
 /**
- * Accept only the exact form a browser sends, such as https://app.example.org.
- * A trailing slash or path would never match and would hide a setup mistake.
- * @param {unknown} origin - Host setting.
- * @returns {boolean}
+ * Check a website address such as https://app.example.org. A trailing slash is
+ * refused, because browsers never send one and the setting would silently not
+ * work.
+ * @param {unknown} origin - Value from the host settings.
+ * @returns {boolean} True if the address can match a browser.
  */
 function isExactOrigin(origin) {
   return (
@@ -43,9 +45,9 @@ function isExactOrigin(origin) {
 }
 
 /**
- * Accept an IP address or a CIDR range such as 10.0.0.0/8.
- * @param {unknown} proxy - Host setting.
- * @returns {boolean} False for a range covering every address.
+ * Check an IP address or a range such as 10.0.0.0/8.
+ * @param {unknown} proxy - Value from the host settings.
+ * @returns {boolean} False for other text and for a range that covers every address.
  */
 function isProxyAddress(proxy) {
   if (typeof proxy !== "string") return false;
@@ -58,8 +60,9 @@ function isProxyAddress(proxy) {
 }
 
 /**
- * Fail at startup instead of silently running with a weaker setting.
- * @param {ApiSettings} settings - Host settings with defaults applied.
+ * Stop at startup if a setting is wrong, instead of running with less
+ * protection.
+ * @param {ApiSettings} settings - Settings with the defaults filled in.
  */
 function checkSettings({
   authenticate,
@@ -88,9 +91,9 @@ function checkSettings({
 }
 
 /**
- * Create the HTTP server with bounded requests and safe framework errors.
- * @param {string[]} trustedProxies - Peers whose X-Forwarded-For header is believed.
- * @returns {import('fastify').FastifyInstance}
+ * Create the web server with limits for body size and request time.
+ * @param {string[]} trustedProxies - Proxies that may report the real client address.
+ * @returns {import('fastify').FastifyInstance} Web server without routes.
  */
 function createServer(trustedProxies) {
   return Fastify({
@@ -103,6 +106,7 @@ function createServer(trustedProxies) {
     return503OnClosing: false,
     trustProxy: trustedProxies.length ? trustedProxies : false,
     requestIdHeader: false,
+    /** Give each request a new ID. An ID sent by the client is ignored. */
     genReqId: () => randomUUID(),
     // Match the longest valid identifier. The router default is 100.
     routerOptions: { maxParamLength: 128 },
@@ -120,10 +124,11 @@ function createServer(trustedProxies) {
 }
 
 /**
- * Build an authenticated API around a started runtime. Closing the server stops the runtime.
- * @param {ReturnType<import('@shellkit/core').createShellKit>} shell - Public facade.
- * @param {ApiSettings} settings - Explicit authentication, browser origins, limits and proxies.
- * @returns {Promise<import('fastify').FastifyInstance>} Call listen with an explicit host, then close.
+ * Create a REST API for a started runtime. Every request needs a login.
+ * Closing the server also stops the runtime.
+ * @param {ReturnType<import('@shellkit/core').createShellKit>} shell - Started ShellKit runtime.
+ * @param {ApiSettings} settings - Login check, allowed websites, request limit and proxies.
+ * @returns {Promise<import('fastify').FastifyInstance>} Web server that is ready for listen().
  */
 export async function createApi(
   shell,

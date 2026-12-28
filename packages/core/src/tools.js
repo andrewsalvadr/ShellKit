@@ -1,16 +1,17 @@
-// Direct, agent and task calls share authorization, approval, timeout and retry rules.
+// The only place where tools run. Every kind of call goes through the same checks here.
 import { checks, ensure, explain, ShellKitError } from "@shellkit/contracts";
 import { authorize, bounded, checkSignal, copyData } from "./execution.js";
 import { approvalQueue } from "./approvals.js";
 
 /**
- * Recheck resource access before each attempt. A slow policy must not authorize
- * work after the deadline, even if its promise eventually resolves.
- * @param {any} env - Trusted host policy.
+ * Ask the host's own policy whether this exact action is allowed. It runs
+ * before every attempt, because access may change between retries. Only an
+ * exact true counts as permission.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
  * @param {string} id - Tool ID.
- * @param {unknown} input - Validated arguments.
- * @param {any} scope - Effective caller grants.
- * @param {AbortSignal} signal - Shared deadline and caller cancellation.
+ * @param {unknown} input - Checked arguments.
+ * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+ * @param {AbortSignal} signal - Tells the work to stop after a deadline or cancellation.
  */
 async function checkPolicy(env, id, input, scope, signal) {
   checkSignal(signal);
@@ -29,21 +30,22 @@ async function checkPolicy(env, id, input, scope, signal) {
 }
 
 /**
- * Bind tool execution to this runtime's policy and storage.
- * @param {any} env - Runtime services.
- * @returns Executor and approval operations.
+ * Create the one place where tools run. Direct calls, agents, events and
+ * schedules all pass through it, so none of them can skip a check.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @returns Functions to run tools and handle approvals.
  */
 export function toolEngine(env) {
   const { claim, listApprovals, resolveApproval } = approvalQueue(env);
 
   /**
-   * Retry only transient failures of SDK-validated tools. Each attempt gets
-   * fresh arguments and authority, with the same key and shared deadline.
-   * @param {any} tool - Compiled operation.
-   * @param {unknown} args - Original validated arguments.
-   * @param {any} scope - Private execution details.
-   * @param {AbortSignal} signal - Effective cancellation.
-   * @returns {Promise<object>} Validated output or pending review.
+   * Run the tool's handler and repeat it only after a temporary failure, if
+   * the tool allows retries. Each attempt gets a fresh copy of the arguments.
+   * @param {any} tool - Tool to run.
+   * @param {unknown} args - Checked arguments.
+   * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @param {AbortSignal} signal - Tells the work to stop after a deadline or cancellation.
+   * @returns {Promise<object>} Checked output, or an approval ID when a person must decide first.
    */
   async function run(tool, args, scope, signal) {
     for (let attempt = 0; ; attempt++) {
@@ -83,11 +85,12 @@ export function toolEngine(env) {
   }
 
   /**
-   * Validate and run a proposed operation.
-   * @param {string} id - Tool.
-   * @param {unknown} input - Untrusted arguments.
-   * @param {any} options - Internal scope.
-   * @returns {Promise<import('@shellkit/contracts').Result>}
+   * Check permissions and input, then run the tool. The call is recorded
+   * whether it succeeds or fails.
+   * @param {string} id - Tool ID.
+   * @param {unknown} input - Arguments that have not been checked yet.
+   * @param {any} options - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @returns {Promise<import('@shellkit/contracts').Result>} Status, IDs and output.
    */
   function execute(id, input, options) {
     const tool = env.plan.tools.get(id);

@@ -1,4 +1,4 @@
-// Definition helpers give editors context and reject malformed declarations before boot.
+// Helpers for defining blocks. They catch mistakes early and give hints in your editor.
 import {
   blockName,
   checks,
@@ -8,10 +8,10 @@ import {
 } from "@shellkit/contracts";
 
 /**
- * Require a function and name the field that is wrong.
+ * Check that a field contains a function and name the field if it does not.
  * @param {any} definition - Block being checked.
- * @param {string} key - Field that must hold a function.
- * @param {boolean} [optional] - Whether the field may be missing.
+ * @param {string} key - Name of the field.
+ * @param {boolean} [optional] - True if the field may be missing.
  */
 function checkFunction(definition, key, optional = false) {
   ensure(
@@ -23,9 +23,10 @@ function checkFunction(definition, key, optional = false) {
 }
 
 /**
- * Check handler, schemas and retry safety.
- * @param {import('@shellkit/contracts').Tool} tool - Trusted operation.
- * @returns {import('@shellkit/contracts').Tool}
+ * Check a tool definition where you write it. Your editor also shows the
+ * available fields.
+ * @param {import('@shellkit/contracts').Tool} tool - Tool definition.
+ * @returns {import('@shellkit/contracts').Tool} The same definition.
  */
 export function defineTool(tool) {
   return explain(blockName("tool", tool), () => {
@@ -44,9 +45,10 @@ export function defineTool(tool) {
 }
 
 /**
- * Check the complete manifest.
- * @param {import('@shellkit/contracts').Module} definition - Host extension.
- * @returns {import('@shellkit/contracts').Module}
+ * Check a module definition, including its tools, event handlers and
+ * schedules.
+ * @param {import('@shellkit/contracts').Module} definition - Module definition.
+ * @returns {import('@shellkit/contracts').Module} The same definition.
  */
 export function defineModule(definition) {
   return explain(blockName("module", definition), () => {
@@ -68,9 +70,10 @@ export function defineModule(definition) {
 }
 
 /**
- * Check local agent settings before resolving references.
- * @param {import('@shellkit/contracts').Agent} agent - Profile.
- * @returns {import('@shellkit/contracts').Agent}
+ * Check an agent definition. Whether its tools exist is checked later, at
+ * startup.
+ * @param {import('@shellkit/contracts').Agent} agent - Agent definition.
+ * @returns {import('@shellkit/contracts').Agent} The same definition.
  */
 export function defineAgent(agent) {
   return explain(blockName("agent", agent), () => {
@@ -80,10 +83,11 @@ export function defineAgent(agent) {
 }
 
 /**
- * Check the parts every provider shares.
- * @param {string} kind - Readable provider type.
- * @param {any} provider - Host implementation, possibly malformed.
- * @param {string} method - Function the framework will call.
+ * Check the parts that every provider needs: an ID, its main function and an
+ * optional cleanup.
+ * @param {string} kind - Provider type for the error message.
+ * @param {any} provider - Value from the host, which may be wrong.
+ * @param {string} method - Name of the main function.
  */
 function checkProvider(kind, provider, method) {
   explain(blockName(kind, provider), () => {
@@ -99,10 +103,10 @@ function checkProvider(kind, provider, method) {
 }
 
 /**
- * Bind a model to the name agents use in aiProvider. The helper derives the
- * capability from the ID, so the two names cannot drift apart.
- * @param {import('@shellkit/contracts').AIProvider} provider - Trusted model translation.
- * @returns {import('@shellkit/contracts').Adapter & {service:import('@shellkit/contracts').AI}} Register with registerAdapter.
+ * Create an adapter for an AI model. The capability name comes from the ID, so
+ * the name used by agents always matches.
+ * @param {import('@shellkit/contracts').AIProvider} provider - ID, generate function and optional cleanup.
+ * @returns {import('@shellkit/contracts').Adapter & {service:import('@shellkit/contracts').AI}} Adapter for registerAdapter.
  */
 export function defineAIProvider(provider) {
   checkProvider("AI provider", provider, "generate");
@@ -116,10 +120,10 @@ export function defineAIProvider(provider) {
 }
 
 /**
- * Bind a knowledge implementation to the standard capability. Give the callback
- * only the authorization and cancellation data it needs, without the tool's services.
- * @param {import('@shellkit/contracts').KnowledgeProvider} provider - Trusted search implementation.
- * @returns {import('@shellkit/contracts').Adapter & {service:import('@shellkit/contracts').Knowledge}} Register with registerAdapter.
+ * Create an adapter that searches documents. Your search function receives who
+ * is asking, but no other services.
+ * @param {import('@shellkit/contracts').KnowledgeProvider} provider - ID, search function and optional cleanup.
+ * @returns {import('@shellkit/contracts').Adapter & {service:import('@shellkit/contracts').Knowledge}} Adapter for registerAdapter.
  */
 export function defineKnowledgeProvider(provider) {
   checkProvider("knowledge provider", provider, "search");
@@ -128,7 +132,7 @@ export function defineKnowledgeProvider(provider) {
     id,
     capability: "knowledge.search",
     service: {
-      /** Pass through the effective identity and original cancellation signal. */
+      /** Call your search function with a copy of the caller's identity. */
       search(
         input,
         { principal, agentId, collections, correlationId, signal },

@@ -1,10 +1,10 @@
-// Hold the actual services behind capability names and hand each block only what it declared.
+// Hand each block only the services it asked for.
 import { ensure } from "@shellkit/contracts";
 
 /**
- * Create the service table for one plan.
- * @param {Map<string,any>} owners - Provider of each capability, for error messages.
- * @returns Requirement recorder, binder and context factory.
+ * Keep the services that blocks offer to each other.
+ * @param {Map<string,any>} owners - Which block provides each capability.
+ * @returns Functions to add services and hand them out.
  */
 export function serviceRegistry(owners) {
   const services = new Map();
@@ -12,10 +12,10 @@ export function serviceRegistry(owners) {
   const requiredMethods = new Map();
   return {
     /**
-     * Remember which methods a consumer will call.
-     * @param {string} capability - Declared service name.
-     * @param {string} consumer - Module or tool ID.
-     * @param {string[]} [methods] - Required function names.
+     * Remember which functions a block expects from a service.
+     * @param {string} capability - Name of the service.
+     * @param {string} consumer - ID of the block that uses it.
+     * @param {string[]} [methods] - Names of the functions it needs.
      */
     require(capability, consumer, methods = []) {
       const checks = requiredMethods.get(capability) ?? [];
@@ -23,10 +23,11 @@ export function serviceRegistry(owners) {
       requiredMethods.set(capability, checks);
     },
     /**
-     * Check each consumer's method requirements as soon as its provider exists.
-     * Adapter objects exist at validation time. Module exports arrive during setup.
-     * @param {string} capability - Declared service name.
-     * @param {any} service - Injected implementation or capability marker.
+     * Store a service after checking that it has every expected function.
+     * Adapters are checked before startup. Services created by a module are
+     * checked right after its setup.
+     * @param {string} capability - Name of the service.
+     * @param {any} service - The service itself.
      */
     bind(capability, service) {
       for (const { consumer, methods } of requiredMethods.get(capability) ??
@@ -51,9 +52,9 @@ export function serviceRegistry(owners) {
       services.set(capability, service);
     },
     /**
-     * Project only declared services into the extension.
-     * @param {any} item - Module, tool, handler or schedule.
-     * @returns {import('@shellkit/contracts').Services}
+     * Give a block its settings and only the services it asked for.
+     * @param {any} item - Module, tool, event handler or scheduled task.
+     * @returns {import('@shellkit/contracts').Services} Settings and services for that block.
      */
     context(item) {
       const owner = item.owner ?? item;

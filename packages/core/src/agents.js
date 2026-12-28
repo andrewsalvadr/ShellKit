@@ -1,14 +1,15 @@
-// A model proposes one action per iteration. Only the executor can authorize it.
+// Run AI agents. The model only suggests an action. ShellKit checks it and runs it.
 import { checks, ensure, explain, ShellKitError } from "@shellkit/contracts";
 import { conversations } from "./conversations.js";
 import { authorize, bounded, checkSignal } from "./execution.js";
 
 /**
- * Limit the model's view to definitions granted to both the caller and profile.
- * @param {Map} tools - Registered operations.
- * @param {string[]} allowed - Agent allowlist.
- * @param {string[]} permissions - Effective grants for this turn.
- * @returns {import('@shellkit/contracts').Prompt["tools"]} Safe definitions.
+ * Choose which tools the model may see. A tool is hidden unless the caller and
+ * the agent both have its permissions.
+ * @param {Map} tools - All registered tools.
+ * @param {string[]} allowed - Tool IDs on the agent's list.
+ * @param {string[]} permissions - Permissions that the caller and the agent share.
+ * @returns {import('@shellkit/contracts').Prompt["tools"]} Name, description and input shape of each visible tool.
  */
 function availableTools(tools, allowed, permissions) {
   return allowed
@@ -26,11 +27,11 @@ function availableTools(tools, allowed, permissions) {
 }
 
 /**
- * Copy both sides of the provider call so it cannot mutate the conversation
- * or earlier tool results. Only the cancellation signal is shared.
- * @param {import('@shellkit/contracts').Adapter} adapter - Selected AI provider.
- * @param {import('@shellkit/contracts').Prompt} prompt - Turn and prior results.
- * @returns {Promise<import('@shellkit/contracts').Proposal>} Validated decision.
+ * Ask the AI model what to do next and check the shape of its answer. The
+ * model gets copies, so it cannot change the conversation.
+ * @param {import('@shellkit/contracts').Adapter} adapter - AI provider chosen by the agent.
+ * @param {import('@shellkit/contracts').Prompt} prompt - Instructions, messages, tools and earlier results.
+ * @returns {Promise<import('@shellkit/contracts').Proposal>} Final text, or a suggested tool call.
  */
 async function propose({ id, service }, { signal, ...data }) {
   checkSignal(signal);
@@ -56,19 +57,21 @@ async function propose({ id, service }, { signal, ...data }) {
 }
 
 /**
- * Run a bounded conversation with one provider.
- * @param {any} env - Runtime services.
- * @param {Function} execute - Tool gateway.
- * @returns Agent entry point.
+ * Create the function that runs agent conversations.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {Function} execute - Runs a tool with all checks.
+ * @returns Function that handles one message.
  */
 export function orchestration(env, execute) {
   const turn = conversations(env.storage);
   /**
-   * Isolate conversations by agent, identity and current grants.
-   * @param {string} id - Profile.
-   * @param {string} message - Untrusted text.
-   * @param {any} options - Caller scope.
-   * @returns {Promise<any>}
+   * Answer one message. The model may suggest tools several times. Each
+   * suggestion is checked and run by ShellKit, and the result goes back to the
+   * model until it gives a final answer or reaches a limit.
+   * @param {string} id - Agent ID.
+   * @param {string} message - Text from the user.
+   * @param {any} options - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @returns {Promise<any>} Reply text, or an approval ID when a person must decide first.
    */
   async function invoke(id, message, options) {
     const agent = env.plan.agents.get(id);

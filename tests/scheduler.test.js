@@ -42,6 +42,7 @@ async function scheduled(t, task) {
   });
   await shell.start();
   t.after(() => shell.stop());
+  /** List the recorded results, newest first. */
   const statuses = () => shell.history(auditor).map((entry) => entry.status);
   return { clock, shell, statuses, isDisposed: () => disposed };
 }

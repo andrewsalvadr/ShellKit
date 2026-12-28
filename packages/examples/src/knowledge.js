@@ -1,4 +1,5 @@
-// Authorize the requested collection before retrieval and verify every row before disclosure.
+// A tool that searches documents. It checks access before the search and checks every result after
+// it.
 import {
   ensure,
   knowledgeSchemas,
@@ -8,11 +9,11 @@ import {
 import { defineTool } from "@shellkit/sdk";
 
 /**
- * A provider may normalize its own input. Keep the authorized request separate
- * and take a stable copy of its results before inspecting collection labels.
- * @param {import('@shellkit/contracts').KnowledgeQuery} input - Validated query.
- * @param {import('@shellkit/contracts').Context} context - Effective grants and provider.
- * @returns {Promise<import('@shellkit/contracts').Source[]>} A complete verified batch.
+ * Search one collection of documents. The caller must be allowed to read it,
+ * and every result is checked to really belong to it.
+ * @param {import('@shellkit/contracts').KnowledgeQuery} input - Checked search text, collection and limit.
+ * @param {import('@shellkit/contracts').Context} context - Caller, agent and the connected search service.
+ * @returns {Promise<import('@shellkit/contracts').Source[]>} Checked search results.
  */
 async function search(input, context) {
   const { principal, agentId, collections, dependencies } = context;

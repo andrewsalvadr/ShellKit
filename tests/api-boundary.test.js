@@ -115,6 +115,7 @@ test("clients behind a trusted proxy have separate limits and others cannot forg
     requestsPerMinute: 1,
     trustedProxies: ["10.0.0.0/8"],
   });
+  /** Send a request from a chosen address, with an optional proxy header. */
   const send = async (remoteAddress, forwarded) =>
     (
       await api.inject({
@@ -137,6 +138,7 @@ test("only listed browser origins receive cross-origin access", async (t) => {
   const { api } = await host(t, () => {}, {
     origins: ["https://app.example.org"],
   });
+  /** Ask permission the way a browser does before a cross-site request. */
   const preflight = (origin) =>
     api.inject({
       method: "OPTIONS",

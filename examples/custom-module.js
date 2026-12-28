@@ -12,6 +12,7 @@ const welcome = defineTool({
   requiredPermissions: ["welcome.read"],
   inputSchema: fields({}),
   outputSchema: fields({ message: label }),
+  /** Return the message that this host configured. */
   handler: (_input, { config }) => ({ message: config.message }),
 });
 const module = defineModule({

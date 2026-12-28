@@ -1,4 +1,4 @@
-// Translate framework failures to HTTP. Unknown errors never expose their message.
+// Turn ShellKit errors into HTTP replies. The text of unknown errors is never shown to clients.
 import { ShellKitError } from "@shellkit/core";
 
 /** @type {Record<string,number>} */
@@ -49,20 +49,21 @@ export const errorCodes = [
 ];
 
 /**
- * Send the same envelope for every failure, including URLs rejected by the router.
- * @param {import('fastify').FastifyRequest} request - Supplies the correlation ID.
- * @param {import('fastify').FastifyReply} reply - Open response.
+ * Send an error reply. All errors have the same shape.
+ * @param {import('fastify').FastifyRequest} request - Request, which supplies the correlation ID.
+ * @param {import('fastify').FastifyReply} reply - Reply to the client.
  * @param {number} status - HTTP status.
- * @param {string} code - Public category.
+ * @param {string} code - Safe error code.
  */
 export function fail(request, reply, status, code) {
   reply.code(status).send({ correlationId: request.id, error: { code } });
 }
 
 /**
- * Choose a safe status and code for an error caught by Fastify.
- * @param {any} error - Runtime, validation or unexpected failure.
- * @returns {{status:number,code:string}} Public description.
+ * Choose the HTTP status and a safe code for an error. Unknown errors never
+ * show their text.
+ * @param {any} error - Any error.
+ * @returns {{status:number,code:string}} Status and code for the reply.
  */
 export function describeError(error) {
   if (

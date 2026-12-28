@@ -1,4 +1,4 @@
-// A module owns its event, schedule and operations. The host chooses the data source.
+// A reusable report module with tools, an event and a timer. The host supplies the records.
 import { defineModule } from "@shellkit/sdk";
 import { fields } from "@shellkit/contracts";
 const empty = fields({});
@@ -20,6 +20,7 @@ export const reporting = defineModule({
       outputSchema: fields({ count: { type: "integer", minimum: 0 } }),
       sideEffect: "read-only",
       requiredPermissions: ["reporting.read"],
+      /** Count the records from whichever service the host connected. */
       handler: async (_input, { dependencies }) => ({
         count: (await dependencies["records.read"].list()).length,
       }),
@@ -31,6 +32,7 @@ export const reporting = defineModule({
       inputSchema: empty,
       sideEffect: "external-communication",
       requiredPermissions: ["reporting.notify"],
+      /** Send a reminder, or do nothing if the host has no message service. */
       handler: (_input, ctx) =>
         ctx.dependencies["messaging.send"]?.send(
           "demo",
@@ -44,6 +46,7 @@ export const reporting = defineModule({
     {
       id: "report-request",
       type: "report.requested",
+      /** Create the report when somebody asks for it. */
       handler: (_event, ctx) => ctx.executeTool("reporting.generate", {}),
     },
   ],
@@ -55,6 +58,7 @@ export const reporting = defineModule({
         id: "report-clock",
         permissions: ["schedules.run", "tools.execute", "reporting.read"],
       },
+      /** Create the report once an hour. */
       handler: (ctx) => ctx.executeTool("reporting.generate", {}),
     },
   ],

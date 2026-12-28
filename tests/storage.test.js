@@ -101,6 +101,7 @@ test("losing a history record never changes the outcome of finished work", async
       },
     },
   );
+  /** Run the tool and choose whether it fails. */
   const run = (fail) => shell.executeTool(tool.id, { fail }, options);
   assert.equal((await run(false)).output, "done");
   await assert.rejects(run(true), { code: "EXECUTION_FAILED" });
@@ -121,6 +122,7 @@ test("without a working callback, lost history warns once and hides the storage 
     },
   ]) {
     const warnings = [];
+    /** Collect process warnings. */
     const listen = (warning) => warnings.push(warning);
     process.on("warning", listen);
     t.after(() => process.off("warning", listen));
@@ -262,8 +264,10 @@ test("finished reviews are bounded without reopening a rejected or expired key",
     { clock, configuration: { retention: 2, approvalMs: 10 } },
     { approval: true },
   );
+  /** Run the tool with extra options. */
   const run = (extra) =>
     shell.executeTool(tool.id, {}, { ...options, ...extra });
+  /** Approve or reject a request. */
   const resolve = ({ approvalId }, decision) =>
     shell.resolveApproval(approvalId, decision, principal);
   const consumed = { idempotencyKey: "consumed" };

@@ -1,4 +1,4 @@
-// Local reference providers use factory-owned state. No credentials or network required.
+// Pretend services for tests and examples. They need no account, password or network.
 import {
   ShellKitError,
   validateSource,
@@ -6,21 +6,27 @@ import {
   ensure,
 } from "@shellkit/contracts";
 /**
- * Clone on both boundaries to prevent mutation.
+ * Create storage that lives in memory. It copies records when saving and
+ * reading, so they cannot be changed by accident.
  * @returns {import('@shellkit/contracts').Storage}
  */
 export function memoryStorage() {
   const records = new Map();
   return {
+    /** Read a copy of a record. */
     get: (key) => structuredClone(records.get(key)),
+    /** Save a copy of a record. */
     set: (key, value) => records.set(key, structuredClone(value)),
+    /** Remove a record. */
     delete: (key) => records.delete(key),
   };
 }
 /**
- * Script model decisions or inspect real tool output.
- * @param {Array<import('@shellkit/contracts').Proposal|Error>|import('@shellkit/contracts').AI['generate']} [script] - Sequential responses or callback.
- * @param {string} [id] - Binding.
+ * Create a pretend AI model with replies that you choose. Tests become
+ * predictable and need no account.
+ * @param {Array<import('@shellkit/contracts').Proposal|Error>|import('@shellkit/contracts').AI['generate']} [script] - List of replies, or a function that returns one.
+ * @param {string} [id] - Provider ID for the agent's aiProvider setting.
+ * @returns Adapter for registerAdapter.
  */
 export function mockAI(
   script = [{ type: "final", text: "Hello from mock AI" }],
@@ -30,8 +36,8 @@ export function mockAI(
   /** @type {import('@shellkit/contracts').AI} */
   const service = {
     /**
-     * Repeat the last decision for limit tests.
-     * @param {import('@shellkit/contracts').Prompt} prompt - Normalized request.
+     * Return the next reply from the list. The last one repeats.
+     * @param {import('@shellkit/contracts').Prompt} prompt - What a real model would receive.
      */
     async generate(prompt) {
       if (typeof script === "function") return script(prompt);
@@ -44,8 +50,10 @@ export function mockAI(
   return { id, capability: "ai." + id, service };
 }
 /**
- * Search authorized fixture data.
- * @param {import('@shellkit/contracts').Source[]} sources - Public and internal documents.
+ * Create a pretend document search. It looks for the exact text, ignoring
+ * upper and lower case.
+ * @param {import('@shellkit/contracts').Source[]} sources - Documents to search.
+ * @returns Adapter for registerAdapter.
  */
 export function mockKnowledge(sources) {
   ensure(Array.isArray(sources));
@@ -72,13 +80,15 @@ export function mockKnowledge(sources) {
   return { id: "mock-knowledge", capability: "knowledge.search", service };
 }
 /**
- * Collect simulated deliveries.
+ * Create a pretend message service. Messages are collected in outbox instead
+ * of being sent.
  * @returns Mock adapter with inspectable outbox.
  */
 export function mockMessaging() {
   const outbox = [];
   /** @type {import('@shellkit/contracts').Messaging} */
   const service = {
+    /** Put the message in the outbox. */
     send: async (destination, text) => {
       outbox.push({ destination, text });
       return { sent: true };
@@ -92,26 +102,29 @@ export function mockMessaging() {
   };
 }
 /**
- * Echo workflow requests for mapping tests.
+ * Create a pretend automation service that returns what it was asked to do.
  * @returns Local automation provider.
  */
 export function mockAutomation() {
   /** @type {import('@shellkit/contracts').Automation} */
   const service = {
+    /** Return the request instead of starting a workflow. */
     run: async (action, input) => ({ action, input, mock: true }),
   };
   return { id: "mock-automation", capability: "automation.run", service };
 }
-/** Advance time explicitly. One tick per due interval, coalescing missed runs. */
+/** Create a clock that you move by hand, so tests never wait for real time. */
 export function manualClock() {
   let time = 0;
   const jobs = new Set();
   return {
+    /** Read the pretend time in milliseconds. */
     now: () => time,
     /**
-     * Subscribe a timer.
-     * @param {number} ms - Period.
-     * @param {Function} tick - Work.
+     * Run a function repeatedly at an interval.
+     * @param {number} ms - Interval in milliseconds.
+     * @param {Function} tick - Function to run.
+     * @returns Function that stops the timer.
      */
     every(ms, tick) {
       const job = { ms, tick, next: time + ms };
@@ -119,8 +132,9 @@ export function manualClock() {
       return () => jobs.delete(job);
     },
     /**
-     * Run due jobs.
-     * @param {number} ms - Elapsed milliseconds.
+     * Move the time forward and run every timer that is due. A timer runs
+     * once, even if several intervals have passed.
+     * @param {number} ms - Milliseconds to add.
      */
     async advance(ms) {
       time += ms;

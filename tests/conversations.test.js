@@ -66,6 +66,7 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
   const { shell, prompts, ask } = await fixture(t, { channels });
   const api = await createApi(shell, { authenticate: () => principal });
   t.after(() => api.close());
+  /** Send a message in one conversation. */
   const send = (id, message) =>
     receivers.get(id)({
       agentId: agent.id,
@@ -73,6 +74,7 @@ test("registered channels, JavaScript and REST isolate matching thread IDs", asy
       conversationId: "thread",
       message,
     });
+  /** Send a message over REST. */
   const post = (message) =>
     api.inject({
       method: "POST",

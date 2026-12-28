@@ -26,17 +26,21 @@ function sqliteStorage(file) {
   const remove = database.prepare("DELETE FROM records WHERE key = ?");
   return {
     storage: {
+      /** Read one record, or undefined if it does not exist. */
       get(key) {
         const row = select.get(key);
         return row && JSON.parse(String(row.value));
       },
+      /** Save one record as JSON text. */
       set(key, value) {
         upsert.run(key, JSON.stringify(value));
       },
+      /** Remove one record. */
       delete(key) {
         remove.run(key);
       },
     },
+    /** Close the database file. */
     close: () => database.close(),
   };
 }

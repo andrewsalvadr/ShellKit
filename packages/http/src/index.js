@@ -1,4 +1,4 @@
-// Fixed-origin JSON client. Requests select trusted endpoint names, never URLs or headers.
+// Client for a company's JSON API. It can only send the requests that the host listed in advance.
 import http from "node:http";
 import https from "node:https";
 import { lookup } from "node:dns";
@@ -12,9 +12,11 @@ import {
 } from "@shellkit/contracts";
 
 /**
- * Block special networks including mapped IPv4 unless explicitly enabled.
- * @param {string} address - Numeric host.
- * @returns {boolean}
+ * Tell whether an address is on the public internet. Private and local
+ * addresses are refused by default, so ShellKit cannot be tricked into calling
+ * internal systems.
+ * @param {string} address - IP address.
+ * @returns {boolean} True for a public address.
  */
 function publicAddress(address) {
   return ipaddr.process(address).range() === "unicast";
@@ -24,10 +26,10 @@ function publicAddress(address) {
 const transientStatuses = [408, 425, 429];
 
 /**
- * Tools retry only PROVIDER_ERROR. Reserve it for failures that can resolve on
- * their own, so a rejected credential or a redirect is never sent again.
- * @param {number} status - Upstream HTTP status.
- * @returns {ShellKitError|undefined} Nothing for a 2xx response.
+ * Choose the error for a reply status. Only problems that may solve themselves
+ * can be retried. A wrong password, for example, is never sent again.
+ * @param {number} status - HTTP status of the reply.
+ * @returns {ShellKitError|undefined} Error, or nothing for a successful reply.
  */
 function statusError(status) {
   if (status >= 200 && status < 300) return undefined;
@@ -39,11 +41,12 @@ function statusError(status) {
 }
 
 /**
- * Parse an accepted response, dropping credential fields. The company already
- * processed this request, so an unusable body is INVALID_OUTPUT and never retried.
- * @param {string} text - Complete response body.
- * @param {string} [token] - Credential that must never be reflected.
- * @returns {unknown} Filtered data.
+ * Read the JSON of a successful reply and remove fields that look like
+ * passwords. The company has already handled the request, so a broken reply is
+ * not retried.
+ * @param {string} text - Complete reply text.
+ * @param {string} [token] - Our own credential, which must not appear in the reply.
+ * @returns {unknown} Cleaned data.
  */
 function parseJSON(text, token) {
   try {
@@ -64,10 +67,10 @@ function parseJSON(text, token) {
 }
 
 /**
- * Read a bounded JSON body without forwarding headers or reflected credentials.
- * @param {import('node:http').IncomingMessage} response - Upstream response.
- * @param {string} [token] - Credential that must never be reflected.
- * @returns {Promise<unknown>} Filtered data, or null for an empty success such as 204.
+ * Read a reply with a size limit. Reply headers are never passed on.
+ * @param {import('node:http').IncomingMessage} response - Reply from the company.
+ * @param {string} [token] - Our own credential, which must not appear in the reply.
+ * @returns {Promise<unknown>} Cleaned data, or null for an empty reply.
  */
 async function readJSON(response, token) {
   const failure = statusError(response.statusCode ?? 0);
@@ -87,8 +90,8 @@ async function readJSON(response, token) {
 }
 
 /**
- * Check one fixed route.
- * @param {string} name - Endpoint name used by callers.
+ * Check one named request from the settings.
+ * @param {string} name - Name that tools use for this request.
  * @param {any} route - Method, path and schema.
  */
 function checkRoute(name, route) {
@@ -116,9 +119,10 @@ function checkRoute(name, route) {
 }
 
 /**
- * Configure fixed routes at boot. Only loopback fixtures may use plaintext.
- * @param {{baseURL:string,endpoints:Record<string,{path:string,method:'GET'|'POST',schema:object}>,token?:string,allowPrivate?:boolean,timeoutMs?:number}} settings - Server-only settings.
- * @returns {import('@shellkit/contracts').HTTP} Restricted JSON service.
+ * Create a client for one company API. Tools can only choose from the named
+ * requests listed here. They can never choose an address.
+ * @param {{baseURL:string,endpoints:Record<string,{path:string,method:'GET'|'POST',schema:object}>,token?:string,allowPrivate?:boolean,timeoutMs?:number}} settings - Address, named requests, credential and time limit.
+ * @returns {import('@shellkit/contracts').HTTP} Client with a request function.
  */
 export function httpService({
   baseURL,
@@ -185,10 +189,10 @@ export function httpService({
   }
   return {
     /**
-     * Validate arguments before opening a socket.
-     * @param {string} endpoint - Fixed route key.
-     * @param {object} input - JSON parameters.
-     * @param {AbortSignal} [signal] - Cancellation.
+     * Send one named request and return its JSON.
+     * @param {string} endpoint - Name of the request.
+     * @param {object} input - Data to send.
+     * @param {AbortSignal} [signal] - Cancels the request.
      */
     async request(endpoint, input, signal) {
       const route = routes.get(endpoint);

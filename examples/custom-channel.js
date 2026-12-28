@@ -29,9 +29,11 @@ function inboxChannel(accounts, deliver) {
       id: "inbox",
       // Returning undefined refuses the sender before any model is called.
       identify: (externalId) => accounts.get(externalId),
+      /** Remember how to pass messages to ShellKit. */
       setup(callback) {
         receive = callback;
       },
+      /** Stop accepting messages. */
       dispose() {
         receive = undefined;
       },

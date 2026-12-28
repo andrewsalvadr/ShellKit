@@ -1,4 +1,4 @@
-// Shared execution boundary for tools, agents, events and scheduled work.
+// Shared rules for all work: permissions, time limits, cancellation and history.
 import { randomUUID } from "node:crypto";
 import {
   checks,
@@ -8,10 +8,10 @@ import {
 } from "@shellkit/contracts";
 
 /**
- * Check the host assertion and every grant.
- * @param {any} principal - Trusted identity.
- * @param {string[]} permissions - Required grants.
- * @param {string} [agentId] - Profile that must hold the same grants.
+ * Stop unless the caller has every required permission.
+ * @param {any} principal - Verified caller.
+ * @param {string[]} permissions - Permissions that are all required.
+ * @param {string} [agentId] - Agent that needs the same permissions. Only used in the error message.
  */
 export function authorize(principal, permissions, agentId) {
   checks.principal(principal, "PERMISSION_DENIED");
@@ -29,9 +29,10 @@ export function authorize(principal, permissions, agentId) {
 }
 
 /**
- * Ignore caller-supplied diagnostic text, including native abort exceptions.
- * @param {AbortSignal} signal - Aborted caller or runtime deadline.
- * @returns {ShellKitError} Safe code for the caller and history.
+ * Create the error for work that was cancelled or took too long. The caller's
+ * own abort message is ignored, because it could contain private text.
+ * @param {AbortSignal} signal - Signal that stopped the work.
+ * @returns {ShellKitError} Error with a timeout or cancellation code.
  */
 function cancellation(signal) {
   const timeout =
@@ -43,10 +44,10 @@ function cancellation(signal) {
 }
 
 /**
- * Copy data that crosses a boundary, so neither side can change it later.
- * Functions and other live objects cannot be copied or stored as records.
- * @param {any} value - Input, event or handler result.
- * @param {string} code - Error category for this boundary.
+ * Copy data so that neither side can change it later. Functions and other live
+ * objects cannot be copied, so they are refused.
+ * @param {any} value - Input, event or result.
+ * @param {string} code - Error code to use when copying fails.
  * @param {string} subject - Name of the value for the error message.
  * @returns {any} Independent copy.
  */
@@ -62,19 +63,20 @@ export function copyData(value, code, subject) {
 }
 
 /**
- * Stop at an execution boundary after cancellation.
- * @param {AbortSignal} signal - Effective signal.
+ * Stop here if the work was cancelled or ran out of time.
+ * @param {AbortSignal} signal - Tells the work to stop after a deadline or cancellation.
  */
 export function checkSignal(signal) {
   if (signal.aborted) throw cancellation(signal);
 }
 
 /**
- * Bound asynchronous work even when a provider ignores cancellation.
- * @param {any} parent - Caller signal.
- * @param {number} ms - Budget.
- * @param {Function} work - Receives effective signal.
- * @returns {Promise<any>}
+ * Run work with a time limit. ShellKit stops waiting at the limit, even if the
+ * work ignores the signal and continues in the background.
+ * @param {any} parent - Signal from the caller, if there is one.
+ * @param {number} ms - Time limit in milliseconds.
+ * @param {Function} work - Function to run. It receives the signal.
+ * @returns {Promise<any>} Result of the work.
  */
 export async function bounded(parent, ms, work) {
   const controller = new AbortController();
@@ -108,9 +110,10 @@ const failureStatuses = {
 };
 
 /**
- * Turn anything a handler threw into one framework error for the caller.
- * @param {unknown} error - Original failure.
- * @param {AbortSignal|undefined} signal - Caller cancellation.
+ * Turn anything that was thrown into one ShellKit error. The original error
+ * stays in cause.
+ * @param {unknown} error - Whatever was thrown.
+ * @param {AbortSignal|undefined} signal - Signal from the caller, if there is one.
  * @param {string} subject - Work that failed, such as "tool math.double".
  * @returns {ShellKitError} Error with a stable code.
  */
@@ -127,22 +130,24 @@ function normalizeFailure(error, signal, subject) {
 }
 
 /**
- * Create instance-local history and track work for shutdown.
- * @param {any} env - Host services.
- * @returns Execution functions.
+ * Create the functions that record all work and wait for it during shutdown.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @returns Functions to record, track and wait for work.
  */
 export function recorder(env) {
   const { history, now } = env;
   const pending = new Set(),
     active = new Set();
   /**
-   * Attach safe metadata only, never handler input, output or exception text.
-   * @param {string} kind - Operation type.
-   * @param {string} id - Target.
-   * @param {any} options - Caller scope.
-   * @param {Function} work - Execution body.
-   * @param {{isolate?:boolean}} [settings] - Return a recorded failure for independent subscribers.
-   * @returns {Promise<any>}
+   * Run one piece of work and save what happened: who, what, when and the
+   * result. Inputs, outputs and error texts are never saved, because they can
+   * be private.
+   * @param {string} kind - Type of work, such as tool or agent.
+   * @param {string} id - ID of the block that runs.
+   * @param {any} options - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @param {Function} work - Function to run.
+   * @param {{isolate?:boolean}} [settings] - Set isolate to return a failure instead of throwing it, so other event handlers can continue.
+   * @returns {Promise<any>} Result of the work together with its IDs and status.
    */
   function record(kind, id, options, work, { isolate = false } = {}) {
     ensure(
@@ -171,7 +176,7 @@ export function recorder(env) {
       status: "running",
     };
     let attempts = 0;
-    /** Count actual handler entries, including attempts that throw or time out. */
+    /** Count how often the handler was really started. */
     function recordAttempt() {
       attempts++;
       if (options.approvalId)
@@ -244,13 +249,14 @@ export function recorder(env) {
     return track(run);
   }
   /**
-   * Include channel identity lookups as well as recorded work in the drain.
+   * Remember unfinished work, so shutdown can wait for it.
    * @template T
-   * @param {Promise<T>} run - In-flight operation.
-   * @returns {Promise<T>} The original promise, preserving its result.
+   * @param {Promise<T>} run - Promise of the work.
+   * @returns {Promise<T>} The same promise.
    */
   function track(run) {
     pending.add(run);
+    /** Forget the work once it has finished. */
     const done = () => pending.delete(run);
     run.then(done, done);
     return run;
@@ -258,7 +264,7 @@ export function recorder(env) {
   return {
     record,
     track,
-    /** Wait for nested calls as well as parent operations. */
+    /** Wait until all remembered work has finished, including work it started. */
     async drain() {
       while (pending.size) await Promise.allSettled([...pending]);
     },

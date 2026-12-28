@@ -1,4 +1,4 @@
-// Public extension types and runtime validators. This layer has no runtime dependency on core.
+// Shared types, data checks and errors. Every other package builds on this one.
 import { Ajv } from "ajv";
 export const contractVersion = "0.1.0";
 /**
@@ -40,8 +40,10 @@ export const contractVersion = "0.1.0";
 /** Stable codes cross boundaries. Details belong only in trusted diagnostics. */
 export class ShellKitError extends Error {
   /**
-   * @param {string} code - Public category.
-   * @param {string} [detail] - Local diagnostic.
+   * Create an error with a code that programs can check and a message that
+   * people can read.
+   * @param {string} code - Short code, such as INVALID_INPUT.
+   * @param {string} [detail] - Explanation for the developer.
    * @param {{cause?:unknown}} [options] - Original error for trusted logs. It can contain private details.
    */
   constructor(code, detail = code, options) {
@@ -80,9 +82,10 @@ const publicCodes = new Set([
 ]);
 
 /**
- * Select a safe diagnostic for an execution record or an external reply.
- * @param {unknown} error - Failure caught at a trusted boundary.
- * @returns {string} Framework category without private exception details.
+ * Choose an error code that is safe to show or save. Unknown errors become
+ * EXECUTION_FAILED, because their text can be private.
+ * @param {unknown} error - Any error.
+ * @returns {string} Code without private details.
  */
 export function publicErrorCode(error) {
   return error instanceof ShellKitError && publicCodes.has(error.code)
@@ -91,30 +94,30 @@ export function publicErrorCode(error) {
 }
 
 /**
- * Stop on an invalid invariant.
- * @param {unknown} valid - Condition.
- * @param {string} [code] - Category.
- * @param {string} [detail] - Diagnostic.
+ * Stop with an error unless the condition is true.
+ * @param {unknown} valid - Condition to check.
+ * @param {string} [code] - Error code to use when the check fails.
+ * @param {string} [detail] - Explanation for the developer.
  * @returns {asserts valid}
  */
 export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
   if (!valid) throw new ShellKitError(code, detail);
 }
 /**
- * Name a block for an error message, even when its ID is missing.
- * @param {string} kind - Readable block type.
- * @param {any} block - Host input, possibly malformed.
+ * Name a block for an error message, even if its ID is missing.
+ * @param {string} kind - Block type.
+ * @param {any} block - Value from the host, which may be wrong.
  * @returns {string} Name such as "module reporting".
  */
 export function blockName(kind, block) {
   return typeof block?.id === "string" ? kind + " " + block.id : kind;
 }
 /**
- * Add the affected block to a validation message. Host mistakes are otherwise
- * hard to find because a schema only knows the value it checked.
+ * Run a check and put the block's name in front of its error message. Without
+ * the name, it is hard to find which block is wrong.
  * @template T
  * @param {string} subject - Block or field being checked.
- * @param {()=>T} check - Validation that may throw.
+ * @param {()=>T} check - Check that may throw.
  * @returns {T} Result of the check.
  */
 export function explain(subject, check) {
@@ -141,10 +144,10 @@ const patternHints = {
   [patterns.version]: "use three numbers, such as 0.1.0",
 };
 /**
- * Describe one mismatch for a developer. Ajv leaves out the unexpected key and
- * the accepted values, which are usually what the developer needs.
- * @param {import('ajv').ErrorObject} error - Validation failure.
- * @returns {string} Path and reason without the rejected value.
+ * Turn one schema error into a helpful sentence. It adds the unexpected field
+ * or the allowed values, which the schema library leaves out.
+ * @param {import('ajv').ErrorObject} error - Error from the schema library.
+ * @returns {string} Place and reason, without the rejected value.
  */
 function describe({ instancePath, message, params }) {
   const detail =
@@ -157,9 +160,10 @@ function describe({ instancePath, message, params }) {
     .join(" ");
 }
 /**
- * Compile developer-owned JSON Schema once.
- * @param {object} schema - Trusted contract.
- * @returns {(value:unknown,code?:string)=>void} Throws on mismatches.
+ * Prepare a reusable check from a JSON Schema. Preparing it once is faster
+ * than doing it for every call.
+ * @param {object} schema - JSON Schema written by a developer, never by a caller.
+ * @returns {(value:unknown,code?:string)=>void} Function that throws if a value does not match.
  */
 export function validator(schema) {
   try {
@@ -178,10 +182,11 @@ export function validator(schema) {
   }
 }
 /**
- * Closed object schema for input boundaries.
- * @param {Record<string,any>} properties - Fields.
- * @param {string[]} [required] - Mandatory keys.
- * @returns {object}
+ * Describe an object with these fields. All fields are required unless you
+ * list the required ones, and unknown fields are refused.
+ * @param {Record<string,any>} properties - Schema of each field.
+ * @param {string[]} [required] - Names of the required fields.
+ * @returns {object} JSON Schema.
  */
 export function fields(properties, required = Object.keys(properties)) {
   return { type: "object", properties, required, additionalProperties: false };
@@ -220,10 +225,10 @@ export const knowledgeSchemas = {
 const checkSource = validator(sourceSchema);
 
 /**
- * Check source fields and reject citation links that contain credentials or
- * non-web schemes. A valid URL is still untrusted and is never fetched here.
- * @param {Source} source - One provider result or fixture.
- * @param {string} [code] - Error category for this boundary.
+ * Check one search result. Links must use http or https and must not contain a
+ * login. The link is never opened.
+ * @param {Source} source - One search result.
+ * @param {string} [code] - Error code to use when the check fails.
  */
 export function validateSource(source, code = "INVALID_OUTPUT") {
   checkSource(source, code);

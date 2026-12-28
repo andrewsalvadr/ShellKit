@@ -1,10 +1,11 @@
-// Copy declarative settings per registration while preserving trusted executable hooks.
+// Copy block definitions, so a later change to the original has no effect.
 
 /**
- * Keep the callback itself but detach its schemas, permissions and other data.
+ * Copy a tool, event handler or scheduled task. The function itself is shared,
+ * but its settings and permissions are copied.
  * @template {{handler:Function}} T
  * @param {T} definition - Tool, event handler or scheduled task.
- * @returns {T} A runtime-owned declaration.
+ * @returns {T} Copy that belongs to this runtime.
  */
 export function copyOperation(definition) {
   const { handler, ...settings } = definition;
@@ -12,10 +13,9 @@ export function copyOperation(definition) {
 }
 
 /**
- * Separate executable hooks before cloning a manifest. A host may reuse the
- * original manifest for another runtime without changing this registration.
- * @param {import('@shellkit/contracts').Module} definition - Validated module.
- * @returns {import('@shellkit/contracts').Module} Independent manifest.
+ * Copy a module, so one definition can be used safely by several runtimes.
+ * @param {import('@shellkit/contracts').Module} definition - Checked module.
+ * @returns {import('@shellkit/contracts').Module} Copy that belongs to this runtime.
  */
 export function copyModule(definition) {
   const {

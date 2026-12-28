@@ -1,4 +1,4 @@
-// Collect the host's trusted blocks while registration is open. plan.js connects them.
+// Collect the blocks that the host registers. plan.js connects them later.
 import { blockName, checks, ensure, explain } from "@shellkit/contracts";
 import { defineTool, defineModule, defineAgent } from "@shellkit/sdk";
 import { copyModule, copyOperation } from "./definitions.js";
@@ -6,9 +6,9 @@ import { add } from "./diagnostics.js";
 import { buildPlan } from "./plan.js";
 
 /**
- * Create one host's registries.
- * @param {any} configuration - Validated settings.
- * @returns Registration methods and plan builder.
+ * Create empty lists for the blocks of one runtime.
+ * @param {any} configuration - Checked host configuration.
+ * @returns Functions to register blocks and connect them.
  */
 export function catalog(configuration) {
   const modules = new Map(),
@@ -18,10 +18,10 @@ export function catalog(configuration) {
     adapters = new Map();
 
   /**
-   * Check a host object that has no SDK definition helper.
-   * @param {string} kind - Readable block type.
-   * @param {any} definition - Host input, possibly malformed.
-   * @param {(definition:any)=>void} check - Rules for this block type.
+   * Check an adapter or channel before it is stored.
+   * @param {string} kind - Block type for the error message.
+   * @param {any} definition - Value from the host, which may be wrong.
+   * @param {(definition:any)=>void} check - Extra rules for this block type.
    */
   function inspect(kind, definition, check) {
     explain(blockName(kind, definition), () => {
@@ -41,36 +41,40 @@ export function catalog(configuration) {
   }
 
   return {
-    /** Resolve enabled blocks into a fresh execution plan. @returns {any} */
+    /**
+     * Connect all enabled blocks into a new plan.
+     * @returns {any}
+     */
     build: () =>
       buildPlan({ modules, tools, agents, channels, adapters }, configuration),
     /**
-     * Register a reusable manifest.
-     * @param {import('@shellkit/contracts').Module} module - Trusted definition.
+     * Check a module, copy it and store it.
+     * @param {import('@shellkit/contracts').Module} module - Module definition.
      */
     registerModule(module) {
       const copy = copyModule(defineModule(module));
       add(modules, copy.id, copy, "module");
     },
     /**
-     * Register a standalone operation.
-     * @param {import('@shellkit/contracts').Tool} tool - Trusted definition.
+     * Check a single tool, copy it and store it.
+     * @param {import('@shellkit/contracts').Tool} tool - Tool definition.
      */
     registerTool(tool) {
       const copy = copyOperation(defineTool(tool));
       add(tools, copy.id, copy, "tool");
     },
     /**
-     * Snapshot access rules.
-     * @param {import('@shellkit/contracts').Agent} agent - Profile.
+     * Check an agent, copy it and store it. Later changes to the original have
+     * no effect.
+     * @param {import('@shellkit/contracts').Agent} agent - Agent definition.
      */
     registerAgent(agent) {
       const copy = structuredClone(defineAgent(agent));
       add(agents, copy.id, copy, "agent");
     },
     /**
-     * Register one implementation per capability.
-     * @param {import('@shellkit/contracts').Adapter} adapter - Provider binding.
+     * Check an adapter and store it.
+     * @param {import('@shellkit/contracts').Adapter} adapter - Adapter definition.
      */
     registerAdapter(adapter) {
       inspect("adapter", adapter, ({ capability, service }) => {
@@ -84,8 +88,8 @@ export function catalog(configuration) {
       add(adapters, adapter.id, adapter, "adapter");
     },
     /**
-     * Require an explicit identity resolver.
-     * @param {import('@shellkit/contracts').Channel} channel - Transport.
+     * Check a channel and store it. It must be able to say who sent a message.
+     * @param {import('@shellkit/contracts').Channel} channel - Channel definition.
      */
     registerChannel(channel) {
       inspect("channel", channel, (item) => {

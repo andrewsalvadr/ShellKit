@@ -1,13 +1,14 @@
-// Keep review decisions and duplicate claims together so a review can authorize only one execution, including its bounded retries.
+// Hold actions until a person decides, and make sure one approval is used only once.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ensure } from "@shellkit/contracts";
 import { authorize } from "./execution.js";
 
 /**
- * Create a private queue for this host. Only sanitized proposals reach reviewers.
- * @param {any} env - Host clock, storage and review settings.
- * @returns Synchronous review and claim operations.
+ * Keep the actions that wait for a person's decision. The list belongs to one
+ * runtime and stays in memory.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @returns Functions to request, list and decide approvals.
  */
 export function approvalQueue(env) {
   const { storage, configuration, retention, now } = env;
@@ -15,8 +16,9 @@ export function approvalQueue(env) {
   const requestsByKey = new Map();
 
   /**
-   * Check expiry on access. Terminal decisions no longer need the raw input.
-   * @param {any} action - Internal queue item.
+   * Update the status when the time limit has passed. The stored arguments are
+   * deleted once they are no longer needed.
+   * @param {any} action - One stored approval request.
    * @returns {string} Current status.
    */
   function refresh(action) {
@@ -32,9 +34,9 @@ export function approvalQueue(env) {
   }
 
   /**
-   * Copy the current review record so callers cannot change the queue.
-   * @param {any} action - Internal queue item.
-   * @returns {import('@shellkit/contracts').Approval} Detached review record.
+   * Return a copy of a request, so nobody can change the original.
+   * @param {any} action - One stored approval request.
+   * @returns {import('@shellkit/contracts').Approval} Copy that is safe to show a reviewer.
    */
   function inspect(action) {
     refresh(action);
@@ -42,9 +44,9 @@ export function approvalQueue(env) {
   }
 
   /**
-   * Forget the oldest finished reviews so a repeating task cannot fill memory.
-   * Rejected and expired requests with a key stay, because forgetting them
-   * would let the same key ask again. A consumed key is blocked by its marker.
+   * Remove the oldest finished requests, so a repeating task cannot fill the
+   * memory. Rejected and expired requests with a key are kept. Otherwise the
+   * same key could ask again.
    */
   function prune() {
     const finished = [...actions].filter(([, action]) => {
@@ -62,11 +64,12 @@ export function approvalQueue(env) {
   }
 
   /**
-   * Save the exact arguments separately from the reviewer-facing summary.
-   * @param {string} executionId - Original tool execution.
-   * @param {any} binding - Actor, profile, tool, arguments and key.
-   * @param {string|undefined} key - Optional per-actor, per-tool duplicate key.
-   * @returns {string} Pending approval ID.
+   * Store an action that needs approval. The exact arguments are kept
+   * privately, and the reviewer sees only a summary.
+   * @param {string} executionId - ID of the call that asked for approval.
+   * @param {any} binding - Exact caller, agent, tool, arguments and key.
+   * @param {string|undefined} key - Optional key that identifies a repeated request.
+   * @returns {string} ID of the new approval request.
    */
   function propose(executionId, binding, key) {
     const id = randomUUID();
@@ -94,12 +97,13 @@ export function approvalQueue(env) {
   }
 
   /**
-   * Match a pending retry or consume an approved proposal. There is no await
-   * between the duplicate check, the synchronous marker write and consumption.
-   * @param {import('@shellkit/contracts').Tool} tool - Authorized operation.
-   * @param {unknown} input - Validated arguments.
-   * @param {any} scope - Trusted invocation details.
-   * @returns {string|undefined} Review ID while waiting, undefined when execution may proceed.
+   * Decide whether a tool may run now. This is where repeated keys are refused
+   * and approvals are used up. It contains no await, so two calls cannot use
+   * the same approval.
+   * @param {import('@shellkit/contracts').Tool} tool - Tool that wants to run.
+   * @param {unknown} input - Checked arguments.
+   * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @returns {string|undefined} Approval ID while a decision is missing, or undefined when the tool may run.
    */
   function claim(tool, input, scope) {
     const { principal, agent, idempotencyKey, approvalId } = scope;
@@ -154,16 +158,20 @@ export function approvalQueue(env) {
 
   return {
     claim,
-    /** List sanitized proposals for reviewers. @param {import('@shellkit/contracts').Principal} principal - Reviewer. */
+    /**
+     * List approval requests for a reviewer.
+     * @param {import('@shellkit/contracts').Principal} principal - Caller who needs the approvals.resolve permission.
+     */
     listApprovals(principal) {
       authorize(principal, ["approvals.resolve"]);
       return [...actions.values()].map(inspect);
     },
     /**
-     * Decide a pending proposal without executing it.
-     * @param {string} id - Request.
-     * @param {'approve'|'reject'} decision - Explicit choice.
-     * @param {import('@shellkit/contracts').Principal} principal - Reviewer.
+     * Approve or reject a waiting request. This does not run the action. The
+     * original caller must send it again.
+     * @param {string} id - Approval ID.
+     * @param {'approve'|'reject'} decision - The reviewer's choice.
+     * @param {import('@shellkit/contracts').Principal} principal - Caller who needs the approvals.resolve permission.
      */
     resolveApproval(id, decision, principal) {
       authorize(principal, ["approvals.resolve"]);

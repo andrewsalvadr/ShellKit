@@ -31,6 +31,7 @@ shell.registerAdapter(
 );
 /** @type {import('@shellkit/contracts').AI} */
 const service = {
+  /** Pretend to be a model. Search first, then repeat what was found. */
   generate: ({ results, messages }) =>
     results.length
       ? { type: "final", text: JSON.stringify(results[0].output) }

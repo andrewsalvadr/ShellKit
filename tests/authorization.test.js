@@ -113,6 +113,7 @@ test("publishing needs the grant for that exact event type", async (t) => {
   });
   await shell.start();
   t.after(() => shell.stop());
+  /** Send the event with only these permissions. */
   const publish = (permissions) =>
     shell.dispatch(
       { type: "order.created", data: {} },
@@ -225,6 +226,7 @@ test("a channel refuses an unknown sender before calling the model", async (t) =
   });
   await shell.start();
   t.after(() => shell.stop());
+  /** Send a channel message as this sender. */
   const send = (externalId) =>
     receive({ agentId: "one", externalId, message: "Hi" });
   await assert.rejects(send("stranger"), denied);

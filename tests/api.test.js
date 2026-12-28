@@ -59,6 +59,7 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
     ),
   });
   t.after(() => app.close());
+  /** Send one request and return its status and data. */
   const call = async (path, payload = undefined, key = token) =>
     app.inject({
       method: payload ? "POST" : "GET",
@@ -150,6 +151,7 @@ test("failed logins and unknown routes consume the request limit", async (t) => 
     ["10.0.0.1", { url: "/api/v1/health" }, 401],
     ["10.0.0.2", { url: "/unknown", headers: valid }, 404],
   ]) {
+    /** Send a request from the current address. */
     const send = () => app.inject({ ...request, remoteAddress });
     assert.equal((await send()).statusCode, status);
     assert.equal((await send()).statusCode, status);
@@ -187,6 +189,7 @@ test("router rejections use the standard envelope and every valid ID is reachabl
   const id = "calculator." + "a".repeat(117);
   assert.equal(id.length, 128);
   const app = await secured(t, {}, [{ ...calculator.tools[0], id }]);
+  /** Run a tool over REST. */
   const send = (toolId) =>
     app.inject({
       method: "POST",

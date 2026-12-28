@@ -90,6 +90,7 @@ test("a scheduled application runs without agents, AI or channels", async (t) =>
 
 test("agents and channels switch off independently of the blocks they use", async (t) => {
   const opened = [];
+  /** Create a channel that records when it opens. */
   const channel = (id) => ({
     id,
     identify: () => principal,
@@ -160,6 +161,7 @@ test("an optional listener follows its event source in and out of the host", asy
 });
 
 test("configuration mistakes name the block, the cause and the accepted values", () => {
+  /** Create settings that switch one block off. */
   const off = (section, id) => ({
     configuration: { [section]: { [id]: { enabled: false } } },
   });
@@ -262,6 +264,7 @@ test("connections show what depends on a block before it is removed", () => {
     modules: [greeter, calculator, reporting],
     adapters: [...assistants.adapters, rows],
   });
+  /** List what depends on one block. */
   const dependents = (provider) =>
     shell
       .connections()

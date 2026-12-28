@@ -175,7 +175,9 @@ test("HTTP settings explain each rejected value without printing a login", () =>
 
 test("a denied call names the missing grant and who needs it", async (t) => {
   const shell = await host(t, { permissions: ["tools.execute"] });
+  /** Create call options with only these permissions. */
   const as = (permissions) => ({ principal: { id: "dev", permissions } });
+  /** Describe the expected refusal. */
   const denied = (message) => ({ code: "PERMISSION_DENIED", message });
   await assert.rejects(
     shell.executeTool(tool.id, { value: 1 }, as(["tools.execute"])),
@@ -227,6 +229,7 @@ test("lifecycle mistakes describe the next step", async () => {
 
 test("trusted code can read the original failure while clients see only a code", async (t) => {
   const original = Error("private database host");
+  /** Fail with the original error. */
   const fail = () => {
     throw original;
   };
@@ -346,6 +349,7 @@ test("an AI provider keeps its own state and closes with the host", async () => 
 });
 
 test("every package shares the version of the extension contract", () => {
+  /** Read a JSON file. */
   const read = (path) => JSON.parse(readFileSync(path, "utf8"));
   assert.equal(read("package.json").version, contractVersion);
   for (const name of readdirSync("packages")) {

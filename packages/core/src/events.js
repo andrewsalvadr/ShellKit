@@ -1,13 +1,13 @@
-// Events and schedules enter through the same scoped execution context.
+// Run event handlers and scheduled tasks. Both use the same checks as a direct call.
 import { randomUUID } from "node:crypto";
 import { checks, ensure } from "@shellkit/contracts";
 import { authorize, bounded, checkSignal, copyData } from "./execution.js";
 
 /**
- * Keep each handler's outcome, and surface the most actionable status on the event.
- * Duplicate child work counts as skipped when another handler actually ran.
- * @param {{status:string}[]} outcomes - Results in registration order.
- * @returns {string} Overall event status.
+ * Combine the results of all handlers into one status. Problems are reported
+ * first, so a failure is never hidden by a success.
+ * @param {{status:string}[]} outcomes - Result of each handler.
+ * @returns {string} Overall status.
  */
 function eventStatus(outcomes) {
   const statuses = new Set(outcomes.map((item) => item.status));
@@ -25,17 +25,18 @@ function eventStatus(outcomes) {
 }
 
 /**
- * Bind task callbacks to their initiating identity.
- * @param {any} env - Instance services.
- * @param {Function} execute - Authorized executor.
- * @returns Dispatcher and timer installer.
+ * Create the functions that run events and scheduled tasks.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {Function} execute - Runs a tool with all checks.
+ * @returns Functions to send events and start timers.
  */
 export function automation(env, execute) {
   /**
-   * Limit nested actions to this task's scope.
-   * @param {any} item - Registered handler.
-   * @param {any} scope - Parent record.
-   * @returns {object}
+   * Build the second argument of a handler. It offers only the caller, the
+   * declared services, and safe ways to run tools or send events.
+   * @param {any} item - Event handler or scheduled task.
+   * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @returns {object} Context for the handler.
    */
   function context(item, scope) {
     return {
@@ -50,15 +51,17 @@ export function automation(env, execute) {
           ...scope,
           idempotencyKey: options?.idempotencyKey,
         }),
+      /** Send a follow-up event that remembers which event caused it. */
       dispatch: (event) =>
         dispatch({ ...event, causationId: scope.eventId }, scope),
     };
   }
   /**
-   * Claim each event before the first await.
-   * @param {any} event - Untrusted envelope.
-   * @param {any} options - Host scope.
-   * @returns {Promise<any>}
+   * Check an event, mark its ID as used, and run the handlers one after
+   * another. A repeated ID is reported as a duplicate and runs nothing.
+   * @param {any} event - Event that has not been checked yet.
+   * @param {any} options - Verified sender and call details.
+   * @returns {Promise<any>} Overall status and the result of each handler.
    */
   async function dispatch(event, options) {
     checks.event(event, "INVALID_INPUT");
@@ -154,13 +157,15 @@ export function automation(env, execute) {
     );
   }
   /**
-   * Build the callback for one task. A tick is skipped while an earlier handler
-   * is still running, even if that handler already exceeded its deadline.
-   * @param {any} task - Registered schedule with its owner.
-   * @returns {()=>Promise<void>} Timer callback that never rejects.
+   * Create the function that a timer calls for one task. If the previous run
+   * is still busy, this run is skipped. The same task therefore never runs
+   * twice at once.
+   * @param {any} task - Scheduled task and its module.
+   * @returns {()=>Promise<void>} Function for the timer. It never throws.
    */
   function ticker(task) {
     let busy = false;
+    /** Allow the next run. */
     const release = () => {
       busy = false;
     };
@@ -170,7 +175,7 @@ export function automation(env, execute) {
       /** @type {Promise<any>|undefined} */
       let handler;
       let settled = false;
-      /** Start the handler and remember when it actually finishes. */
+      /** Start the handler and remember when it really finishes. */
       const start = (scope, signal) => {
         handler = Promise.resolve()
           .then(() => task.handler(context(task, { ...scope, signal })))
@@ -207,8 +212,8 @@ export function automation(env, execute) {
     };
   }
   /**
-   * Install one interval per task.
-   * @param {Function[]} timers - Shutdown callbacks.
+   * Start one timer for each scheduled task.
+   * @param {Function[]} timers - Receives a function that stops each timer.
    */
   function schedule(timers) {
     for (const task of env.plan.tasks.values()) {

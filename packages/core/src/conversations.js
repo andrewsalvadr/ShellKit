@@ -1,4 +1,4 @@
-// Serialize turns within one authorized thread. Store only complete user/assistant pairs.
+// Remember chat messages for each user, agent and interface. Only complete turns are saved.
 import {
   checks,
   ensure,
@@ -21,10 +21,11 @@ const validateHistory = validator(
 );
 
 /**
- * Keep transport names separate from host-defined scopes, even when their text matches.
- * @param {string} agentId - Selected profile.
- * @param {any} scope - Verified execution identity and host routing metadata.
- * @returns {string} Storage key containing no message text.
+ * Build the storage key for one conversation. It includes the user, agent and
+ * interface, so their messages never mix.
+ * @param {string} agentId - Agent ID.
+ * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+ * @returns {string} Key without any message text.
  */
 function threadKey(agentId, scope) {
   const origin =
@@ -41,19 +42,20 @@ function threadKey(agentId, scope) {
 }
 
 /**
- * Build an instance-local lock for each active conversation.
- * @param {import('@shellkit/contracts').Storage} storage - Host-owned synchronous records.
- * @returns A function that runs one turn and commits only a completed reply.
+ * Create the function that remembers chat messages.
+ * @param {import('@shellkit/contracts').Storage} storage - Checked storage.
+ * @returns Function that runs one chat turn and saves it only after a complete reply.
  */
 export function conversations(storage) {
   const busy = new Set();
   /**
-   * Restore only messages authorized for the current effective grants. Discard
-   * the previous history on a grant change, even if the new turn then fails.
-   * @param {string} key - Scoped thread key.
-   * @param {string[]} permissions - Sorted effective grants.
-   * @param {number} limit - Number of complete prior turns.
-   * @returns {{user:string,assistant:string}[]} Validated pairs.
+   * Load earlier messages of a conversation. If the permissions changed since
+   * then, the old messages are deleted, because they may contain data the
+   * caller can no longer see.
+   * @param {string} key - Key of the conversation.
+   * @param {string[]} permissions - Permissions that apply now, in sorted order.
+   * @param {number} limit - Largest number of earlier turns to load.
+   * @returns {{user:string,assistant:string}[]} Earlier questions and answers.
    */
   function load(key, permissions, limit) {
     const record = storage.get(key);
@@ -71,13 +73,14 @@ export function conversations(storage) {
   }
 
   /**
-   * Run the provider loop under a thread lock. Stateless calls need no lock.
-   * @param {import('@shellkit/contracts').Agent} agent - Selected profile.
-   * @param {any} scope - Verified caller and transport.
-   * @param {string[]} grants - Intersection of profile and caller permissions.
-   * @param {string} message - Validated user text.
-   * @param {Function} run - Bounded orchestration callback.
-   * @returns {Promise<any>} Final response or pending approval.
+   * Run one chat turn. Only one turn per conversation can run at a time. Calls
+   * without a conversation ID are not remembered.
+   * @param {import('@shellkit/contracts').Agent} agent - Agent that answers.
+   * @param {any} scope - Details of this call, such as the caller, agent, IDs and cancellation signal.
+   * @param {string[]} grants - Permissions that the caller and the agent share.
+   * @param {string} message - Checked text from the user.
+   * @param {Function} run - Asks the model, given all messages.
+   * @returns {Promise<any>} Reply text, or an approval ID when a person must decide first.
    */
   return async function turn(agent, scope, grants, message, run) {
     const { conversationId, conversationScope } = scope;

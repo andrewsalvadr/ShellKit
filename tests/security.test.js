@@ -133,6 +133,7 @@ test("HTTP approval separation uses authenticated identities even with multiple 
   ]);
   const api = await createApi(shell, { authenticate: bearer(accounts) });
   t.after(() => api.close());
+  /** Send one request with this token. */
   const post = (path, token, payload) =>
     api.inject({
       method: "POST",

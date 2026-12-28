@@ -1,4 +1,4 @@
-// Export the actual registered routes without opening a socket.
+// Print the REST API description (OpenAPI) without starting a server.
 import { createShellKit } from "@shellkit/core";
 import { createApi } from "@shellkit/api";
 const shell = createShellKit();

@@ -1,10 +1,11 @@
-// One owner coordinates startup, rollback and shutdown for a single runtime.
+// Start and stop a runtime in a safe order, and clean up after a failed start.
 import { ensure } from "@shellkit/contracts";
 
 /**
- * Attempt every release in reverse acquisition order, even after errors.
- * @param {Function[]} stack - Registered release callbacks.
- * @param {unknown[]} errors - Failures collected for the host.
+ * Run all cleanup functions, last opened first. If one fails, the others still
+ * run.
+ * @param {Function[]} stack - Cleanup functions.
+ * @param {unknown[]} errors - Receives every failure.
  */
 async function release(stack, errors) {
   while (stack.length) {
@@ -18,12 +19,12 @@ async function release(stack, errors) {
 }
 
 /**
- * Bind lifecycle transitions to the instance's catalog and execution services.
- * @param {any} env - Private instance state.
- * @param {ReturnType<import('./catalog.js').catalog>} registry - Trusted declarations.
- * @param {Function} invoke - Authorized agent entry point.
- * @param {Function} schedule - Installs timers after setup.
- * @returns Lifecycle methods and registration guards.
+ * Create the functions that start and stop one runtime in a safe order.
+ * @param {any} env - Shared parts of this runtime, such as the plan, storage and settings.
+ * @param {ReturnType<import('./catalog.js').catalog>} registry - Registered blocks.
+ * @param {Function} invoke - Sends a message to an agent with all checks.
+ * @param {Function} schedule - Starts the timers.
+ * @returns Functions for registration, startup, shutdown and state.
  */
 export function lifecycle(env, registry, invoke, schedule) {
   let state = "created";
@@ -36,7 +37,7 @@ export function lifecycle(env, registry, invoke, schedule) {
   /** @type {Promise<void>|undefined} */
   let shutdown;
 
-  /** Prevent registration after the first successful validation for setup. */
+  /** Refuse new blocks once startup has begun. */
   function mutable() {
     ensure(
       state === "created",
@@ -47,17 +48,17 @@ export function lifecycle(env, registry, invoke, schedule) {
     );
   }
 
-  /** Observe shutdown between hooks without tearing down resources in use. */
+  /** Stop the startup if the host called stop() in the meantime. */
   function checkStartup() {
     ensure(state !== "stopping", "STARTUP_CANCELLED");
   }
 
   /**
-   * Track authentication as part of an incoming message. A lookup finishing
-   * during shutdown cannot start a new turn against a closing provider.
-   * @param {import('@shellkit/contracts').Channel} channel - Trusted transport.
-   * @param {import('@shellkit/contracts').Inbound} request - Normalized message.
-   * @returns {Promise<any>} Agent reply.
+   * Handle one message from a channel. The channel first says who sent it.
+   * Unknown senders are refused before any model is called.
+   * @param {import('@shellkit/contracts').Channel} channel - Channel that received the message.
+   * @param {import('@shellkit/contracts').Inbound} request - Message, sender and agent.
+   * @returns {Promise<any>} Reply from the agent.
    */
   async function receive(
     channel,
@@ -77,9 +78,9 @@ export function lifecycle(env, registry, invoke, schedule) {
   }
 
   /**
-   * Acquire in dependency order. Register disposal before calling a hook
-   * because the hook may throw after acquiring only part of its resources.
-   * @param {boolean} activate - Also start channels and timers.
+   * Set up the modules, then open channels and timers. Each cleanup is
+   * remembered before its setup runs, because a setup can fail halfway.
+   * @param {boolean} activate - False sets up the modules only.
    */
   async function open(activate) {
     checkStartup();
@@ -110,7 +111,10 @@ export function lifecycle(env, registry, invoke, schedule) {
     state = "running";
   }
 
-  /** Wait for the current hook, close timers, drain work, then release providers. */
+  /**
+   * Shut down in order: finish the current setup step, stop timers, wait for
+   * running work, then close services.
+   */
   async function close() {
     // Startup reports its own error. Only wait for the hook here to avoid
     // waiting on the rollback that calls stop() in the first place.
@@ -123,7 +127,10 @@ export function lifecycle(env, registry, invoke, schedule) {
     if (errors.length) throw new AggregateError(errors, "Cleanup failed");
   }
 
-  /** Close admission immediately and share the same cleanup across concurrent callers. */
+  /**
+   * Refuse new work and shut down. Calling it several times shares one
+   * shutdown.
+   */
   async function stop() {
     if (state === "stopped") return;
     state = "stopping";
@@ -132,9 +139,9 @@ export function lifecycle(env, registry, invoke, schedule) {
   }
 
   /**
-   * Leave validation failures correctable, but roll back all acquired resources
-   * after any hook failure. Keep the original cause if rollback also fails.
-   * @param {boolean} activate - True for start, false for initialize.
+   * Start the runtime. A mistake found before setup can be corrected and tried
+   * again. After a failed setup, everything already opened is closed.
+   * @param {boolean} activate - True for start(), false for initialize().
    */
   async function boot(activate) {
     if (state === "created") {
@@ -179,17 +186,21 @@ export function lifecycle(env, registry, invoke, schedule) {
   return {
     mutable,
     stop,
-    /** Register an adapter's cleanup even if the host never starts. @param {Function} fn - Resource release. */
+    /**
+     * Remember a cleanup function for later. It also runs if the runtime never
+     * started.
+     * @param {Function} fn - Cleanup function.
+     */
     onDispose(fn) {
       cleanup.push(fn);
     },
-    /** Acquire module resources without accepting requests. */
+    /** Set up the modules without accepting work yet. */
     initialize: () => boot(false),
-    /** Start a fresh or explicitly initialized runtime. */
+    /** Set up everything and begin accepting work. */
     start: () => boot(true),
-    /** Expose lifecycle progress without extension details. */
+    /** Report the current state. */
     health: () => ({ state }),
-    /** Check admission for timers and public entry points. */
+    /** Tell whether new work is accepted. */
     running: () => state === "running",
   };
 }

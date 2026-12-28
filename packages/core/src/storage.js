@@ -1,19 +1,20 @@
-// Keep adapter mistakes at one boundary. The rest of core reads and writes plain records.
+// Protect ShellKit from storage problems, so the other files can simply read and save records.
 import { ensure, ShellKitError } from "@shellkit/contracts";
 
 /**
- * Wrap host storage so failures have one safe code. The original error stays
- * in cause for trusted logs, because it can contain private paths or hosts.
- * @param {import('@shellkit/contracts').Storage} storage - Host adapter or Map.
- * @returns {import('@shellkit/contracts').Storage} Checked synchronous storage.
+ * Wrap the host's storage so every failure looks the same to the rest of
+ * ShellKit. The original error stays in cause, because it can contain private
+ * paths.
+ * @param {import('@shellkit/contracts').Storage} storage - Storage from the host, or a Map.
+ * @returns {import('@shellkit/contracts').Storage} Storage with checked results.
  */
 export function guardStorage(storage) {
   /**
-   * Run one adapter method and refuse promises. An unfinished write must never
-   * look like a completed duplicate claim.
-   * @param {'get'|'set'|'delete'} method - Adapter operation.
+   * Call one storage function. A promise is refused, because an unfinished
+   * write must not look like a saved record.
+   * @param {'get'|'set'|'delete'} method - Storage function to call.
    * @param {any[]} args - Key and optional value.
-   * @returns {any} Adapter result.
+   * @returns {any} Result from the storage.
    */
   function call(method, ...args) {
     let result;
@@ -39,23 +40,32 @@ export function guardStorage(storage) {
   }
   return {
     // Databases often return null for a missing row.
+    /**
+     * Read a record. Databases often return null for a missing row, so null
+     * becomes undefined.
+     */
     get: (key) => call("get", key) ?? undefined,
+    /** Save a record. */
     set: (key, value) => void call("set", key, value),
+    /** Remove a record. */
     delete: (key) => void call("delete", key),
   };
 }
 
 /**
- * Keep a bounded execution log. A log failure must not change the outcome of
- * work that already ran, so it is reported to the host instead of the caller.
+ * Keep a limited list of finished work. If saving fails, the finished work
+ * still counts as finished and the host is told separately.
  * @param {import('@shellkit/contracts').Storage} storage - Checked storage.
- * @param {{enabled:boolean,retention:number,onError?:(error:unknown)=>void}} options - Host settings.
- * @returns Reader and safe writer.
+ * @param {{enabled:boolean,retention:number,onError?:(error:unknown)=>void}} options - Whether history is on, how many records to keep and who to tell about failures.
+ * @returns Functions to list and save records.
  */
 export function historyLog(storage, { enabled, retention, onError }) {
   let warned = false;
 
-  /** Read completed records, newest first. @returns {any[]} */
+  /**
+   * Read the saved records, newest first.
+   * @returns {any[]}
+   */
   function list() {
     const entries = storage.get("history") ?? [];
     ensure(
@@ -67,9 +77,9 @@ export function historyLog(storage, { enabled, retention, onError }) {
   }
 
   /**
-   * Tell the host about a lost record. Without a callback, warn once without
-   * details, so logs do not receive private storage diagnostics.
-   * @param {unknown} error - Storage or clock failure.
+   * Tell the host that a record was lost. Without a callback, print one
+   * warning that contains no private details.
+   * @param {unknown} error - Reason the record was lost.
    */
   function report(error) {
     if (onError) {
@@ -90,8 +100,8 @@ export function historyLog(storage, { enabled, retention, onError }) {
   return {
     list,
     /**
-     * Save one finished record.
-     * @param {()=>object} finish - Completes the record, including its end time.
+     * Save one finished record. This never throws.
+     * @param {()=>object} finish - Creates the final record, including its end time.
      */
     save(finish) {
       try {

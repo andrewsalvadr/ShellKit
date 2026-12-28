@@ -262,6 +262,7 @@ test("events forwarded with an undefined ID are separate deliveries", async (t) 
       },
     ],
   });
+  /** Send the same event again. */
   const forward = () =>
     shell.dispatch(
       { ...event, id: undefined, source: undefined, version: undefined },

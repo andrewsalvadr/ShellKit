@@ -133,9 +133,9 @@ export const approval = fields(
 export const approvals = { type: "array", items: approval };
 
 /**
- * Wrap one route's data in the shared success and failure envelopes.
+ * Describe the success and error replies of one route.
  * @param {object} data - Schema of the data field.
- * @returns {object} Fastify response schemas by status.
+ * @returns {object} Reply schemas for each status.
  */
 export function responses(data) {
   return {

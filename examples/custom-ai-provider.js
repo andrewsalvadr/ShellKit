@@ -60,6 +60,10 @@ function companyModel(baseURL) {
   });
   return defineAIProvider({
     id: "company-model",
+    /**
+     * Translate ShellKit's request for the model, then translate its reply
+     * back.
+     */
     async generate({ messages, tools, results, signal }) {
       // Many models forbid dots in function names, so keep a way back to the tool ID.
       const names = new Map(

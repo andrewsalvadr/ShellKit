@@ -1,4 +1,4 @@
-// Generate declarations and place them beside each workspace's public entry for npm pack.
+// Create the TypeScript type files and place them inside each package.
 import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, rmSync } from "node:fs";
 
