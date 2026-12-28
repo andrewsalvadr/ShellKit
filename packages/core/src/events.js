@@ -1,7 +1,28 @@
 // Events and schedules enter through the same scoped execution context.
 import { randomUUID } from "node:crypto";
 import { checks, ensure } from "@shellkit/contracts";
-import { authorize } from "./execution.js";
+import { authorize, checkSignal } from "./execution.js";
+
+/**
+ * Keep each handler's outcome, and surface the most actionable status on the event.
+ * Duplicate child work counts as skipped when another handler actually ran.
+ * @param {{status:string}[]} outcomes - Results in registration order.
+ * @returns {string} Overall event status.
+ */
+function eventStatus(outcomes) {
+  const statuses = new Set(outcomes.map((item) => item.status));
+  for (const status of [
+    "failed",
+    "timed_out",
+    "cancelled",
+    "denied",
+    "awaiting_approval",
+    "succeeded",
+  ]) {
+    if (statuses.has(status)) return status;
+  }
+  return statuses.has("duplicate") ? "duplicate" : "succeeded";
+}
 
 /**
  * Bind task callbacks to their initiating identity.
@@ -46,7 +67,12 @@ export function automation(env, execute) {
     return env.record(
       "event",
       event.type,
-      { ...options, source: envelope.source },
+      {
+        ...options,
+        source: envelope.source,
+        eventId: envelope.id,
+        causationId: envelope.causationId,
+      },
       async (scope) => {
         authorize(scope.principal, [
           "events.publish",
@@ -78,43 +104,31 @@ export function automation(env, execute) {
           const child = {
             ...scope,
             depth,
-            eventId: envelope.id,
             moduleId: handler.owner.id,
             source: envelope.type,
           };
-          try {
-            const result = await env.record(
-              "handler",
-              handler.id,
-              child,
-              async (current) => {
-                const action = await handler.handler(
-                  structuredClone(message),
-                  context(handler, current),
-                );
-                return {
-                  status: action?.status,
-                  approvalId: action?.approvalId,
-                };
-              },
-            );
-            outcomes.push({ id: handler.id, ...result });
-          } catch (error) {
-            outcomes.push({
-              id: handler.id,
-              status: "failed",
-              error: error.code,
-            });
-          }
+          const result = await env.record(
+            "handler",
+            handler.id,
+            child,
+            async (current) => {
+              const action = await handler.handler(
+                structuredClone(message),
+                context(handler, current),
+              );
+              if (current.signal) checkSignal(current.signal);
+              return { status: action?.status, approvalId: action?.approvalId };
+            },
+            { isolate: true },
+          );
+          // A caller abort applies to the whole dispatch, unlike a local handler failure.
+          if (scope.signal) checkSignal(scope.signal);
+          outcomes.push({ id: handler.id, ...result });
         }
         return {
           eventId: envelope.id,
           outcomes,
-          status: outcomes.some((o) => o.status === "failed")
-            ? "failed"
-            : outcomes.some((o) => o.status === "awaiting_approval")
-              ? "awaiting_approval"
-              : "succeeded",
+          status: eventStatus(outcomes),
         };
       },
     );

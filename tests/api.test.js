@@ -94,7 +94,14 @@ test("API authentication, schemas, execution, review and redaction", async (t) =
   );
   const event = { id: "one", type: "report.requested", data: {} };
   assert.equal((await call("events", event, guest)).statusCode, 403);
-  assert.equal((await call("events", event)).json().data.status, "succeeded");
+  const dispatched = (await call("events", event)).json().data;
+  assert.equal(dispatched.status, "succeeded");
+  const handlerRecord = (
+    await call("executions/" + dispatched.outcomes[0].executionId)
+  ).json().data;
+  assert.equal(handlerRecord.eventId, event.id);
+  assert.equal(handlerRecord.parentExecutionId, dispatched.executionId);
+  assert.equal(handlerRecord.correlationId, dispatched.correlationId);
   const notify = "tools/reporting.notify/execute";
   const { approvalId } = (await call(notify, { input: {} })).json().data;
   assert.equal((await call("approvals")).json().data[0].id, approvalId);

@@ -20,7 +20,7 @@ curl -H "Authorization: Bearer $SHELLKIT_TOKEN" -H 'Content-Type: application/js
   -d '{"input":{"a":2,"b":3}}' http://127.0.0.1:3030/api/v1/tools/calculator.add/execute
 ```
 
-Success returns `{correlationId,data}`. Check data.status, especially awaiting_approval and failed event outcomes, even on HTTP 200. Failure returns `{correlationId,error:{code}}`. Authentication failures use 401, access failures 403, invalid bodies 400, missing resources 404 and approval conflicts 409.
+Success returns `{correlationId,data}`. Check data.status even on HTTP 200. For events, inspect each entry in data.outcomes. With executions.read, use its executionId in GET /api/v1/executions/:executionId and follow parentExecutionId to the originating event. See [combined event statuses](events.md). Failure returns `{correlationId,error:{code}}`. Authentication failures use 401, access failures 403, invalid bodies 400, missing resources 404 and approval conflicts 409.
 
 ## Routes under /api/v1
 

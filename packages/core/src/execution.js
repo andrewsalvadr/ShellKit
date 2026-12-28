@@ -16,14 +16,25 @@ export function authorize(principal, permissions) {
 }
 
 /**
- * Normalize cancellation independently of caller-provided reasons.
+ * Ignore caller-supplied diagnostic text, including native abort exceptions.
+ * @param {AbortSignal} signal - Aborted caller or runtime deadline.
+ * @returns {ShellKitError} Safe code for the caller and history.
+ */
+function cancellation(signal) {
+  const timeout =
+    signal.reason instanceof ShellKitError &&
+    signal.reason.code === "EXECUTION_TIMEOUT";
+  return new ShellKitError(
+    timeout ? "EXECUTION_TIMEOUT" : "EXECUTION_CANCELLED",
+  );
+}
+
+/**
+ * Stop at an execution boundary after cancellation.
  * @param {AbortSignal} signal - Effective signal.
  */
 export function checkSignal(signal) {
-  if (signal.aborted)
-    throw signal.reason instanceof ShellKitError
-      ? signal.reason
-      : new ShellKitError("EXECUTION_CANCELLED");
+  if (signal.aborted) throw cancellation(signal);
 }
 
 /**
@@ -46,12 +57,7 @@ export async function bounded(parent, ms, work) {
   try {
     checkSignal(signal);
     const abort = new Promise((_, reject) => {
-      cancel = () =>
-        reject(
-          signal.reason instanceof ShellKitError
-            ? signal.reason
-            : new ShellKitError("EXECUTION_CANCELLED"),
-        );
+      cancel = () => reject(cancellation(signal));
       signal.addEventListener("abort", cancel, { once: true });
     });
     return await Promise.race([abort, work(signal)]);
@@ -76,9 +82,10 @@ export function recorder(env) {
    * @param {string} id - Target.
    * @param {any} options - Caller scope.
    * @param {Function} work - Execution body.
+   * @param {{isolate?:boolean}} [settings] - Return a recorded failure for independent subscribers.
    * @returns {Promise<any>}
    */
-  function record(kind, id, options, work) {
+  function record(kind, id, options, work, { isolate = false } = {}) {
     ensure(
       options.nested ? active.has(options.executionId) : env.running(),
       "NOT_RUNNING",
@@ -95,6 +102,9 @@ export function recorder(env) {
       kind,
       id,
       principalId: options.principal.id,
+      parentExecutionId: options.executionId,
+      eventId: options.eventId,
+      causationId: options.causationId,
       agentId: options.agent?.id,
       moduleId: options.moduleId,
       source: options.source ?? "host",
@@ -125,10 +135,20 @@ export function recorder(env) {
           "INVALID_OUTPUT",
         );
         entry.status = result.status ?? "succeeded";
+        // Store only the review reference. The raw action remains in the approval store.
+        if (
+          entry.status === "awaiting_approval" &&
+          result.approvalId !== undefined
+        ) {
+          checks.id(result.approvalId, "INVALID_OUTPUT");
+          Object.assign(entry, { approvalId: result.approvalId });
+        }
         return { ...result, executionId, correlationId, status: entry.status };
       } catch (error) {
-        const failure =
-          error instanceof ShellKitError && /^[A-Z_]{1,64}$/.test(error.code)
+        // An aborted operation may throw a provider-specific error while unwinding.
+        const failure = options.signal?.aborted
+          ? cancellation(options.signal)
+          : error instanceof ShellKitError && /^[A-Z_]{1,64}$/.test(error.code)
             ? error
             : new ShellKitError("EXECUTION_FAILED");
         entry.status =
@@ -138,6 +158,13 @@ export function recorder(env) {
             EXECUTION_CANCELLED: "cancelled",
           }[failure.code] ?? "failed";
         Object.assign(entry, { error: failure.code });
+        if (isolate)
+          return {
+            executionId,
+            correlationId,
+            status: entry.status,
+            error: failure.code,
+          };
         throw failure;
       } finally {
         active.delete(executionId);

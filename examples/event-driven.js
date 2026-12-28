@@ -34,9 +34,16 @@ for (const service of [{ list: () => [1] }, { list: async () => [1, 2] }]) {
   await clock.advance(3600000);
   const history = shell.history(principal);
   assert.equal(history.filter((item) => item.kind === "tool").length, 3);
-  console.log(
-    report.output,
-    history.map((item) => item.kind),
+  // Follow only this event. The direct call and timer have their own correlation IDs.
+  const trace = history.filter(
+    (item) => item.correlationId === result.correlationId,
   );
+  assert.deepEqual(
+    trace.map((item) => item.kind),
+    ["event", "handler", "tool"],
+  );
+  assert.equal(trace[1].parentExecutionId, trace[0].executionId);
+  assert.equal(trace[2].parentExecutionId, trace[1].executionId);
+  console.log(report.output, trace.map((item) => item.kind).join(" -> "));
   await shell.stop();
 }

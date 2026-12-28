@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Event results preserve handler failures, denials, timeouts and cancellations. Caller cancellation stops subsequent handlers.
+- History links nested work to parent executions, event IDs and pending approvals.
+
 - Module and tool requirements can declare method names. Invalid providers fail during startup with INVALID_CAPABILITY.
 - Registration snapshots module and tool settings so later edits cannot alter another host's permissions or schedule identity.
 
