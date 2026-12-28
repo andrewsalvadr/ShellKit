@@ -1,11 +1,13 @@
-// Compile a strict client using only published entry points.
+// Compile and run a strict client using only the seven public package entry points.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createShellKit } from "@shellkit/core";
 import { defineTool } from "@shellkit/sdk";
 import { fields, type Principal, type AI } from "@shellkit/contracts";
 import { calculator } from "@shellkit/examples";
 import { mockAI } from "@shellkit/testing";
 import { httpService } from "@shellkit/http";
-import { createApi } from "@shellkit/api";
+import { bearer, createApi } from "@shellkit/api";
 const shell = createShellKit();
 const principal: Principal = {
   id: "dev",
@@ -26,6 +28,41 @@ shell.registerTool(
   }),
 );
 await shell.start();
-await shell.executeTool("example.read", {}, { principal });
-await shell.stop();
-void [httpService, createApi];
+const direct = await shell.executeTool("example.read", {}, { principal });
+assert.equal(direct.output, principal.id);
+
+// Use an ephemeral port so parallel builds can run on the same machine.
+const token = randomUUID();
+const app = await createApi(shell, {
+  authenticate: bearer(new Map([[token, principal]])),
+});
+try {
+  const baseURL = await app.listen({ host: "127.0.0.1", port: 0 });
+  const health = await fetch(baseURL + "/api/v1/health", {
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(health.status, 401);
+  const client = httpService({
+    baseURL,
+    allowPrivate: true,
+    token,
+    endpoints: {
+      identity: {
+        method: "POST",
+        path: "/api/v1/tools/example.read/execute",
+        schema: fields({ input: fields({}) }),
+      },
+    },
+  });
+  const response = await client.request("identity", { input: {} });
+  assert.ok(response && typeof response === "object" && "data" in response);
+  assert.ok(
+    response.data &&
+      typeof response.data === "object" &&
+      "output" in response.data,
+  );
+  assert.equal(response.data.output, direct.output);
+} finally {
+  await app.close();
+}
+assert.equal(shell.health().state, "stopped");

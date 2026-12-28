@@ -20,6 +20,12 @@ test("reject arbitrary destinations, credentials, special addresses and path ove
   for (const path of [
     "//other",
     "/../other",
+    "/api/./other",
+    "/api/../other",
+    "/api/%2e%2e/other",
+    "/api/..",
+    "/api/tool..name",
+    "/api//other",
     "https://other",
     "/x?y",
     "/\\other",

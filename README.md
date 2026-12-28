@@ -235,7 +235,7 @@ Grant callers and agents only their required permissions. Register reviewed code
 
 ## Testing
 
-`npm run verify` checks lint, formatting, JavaScript types, declarations, a strict TypeScript consumer, tests, examples, links and dry-run packages.
+`npm run verify` checks lint, formatting, JavaScript types, declarations, a strict TypeScript consumer, tests, examples, links and offline installation of all seven package archives.
 
 ## Roadmap
 

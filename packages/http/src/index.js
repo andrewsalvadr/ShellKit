@@ -82,8 +82,17 @@ export function httpService({
     checks.id(name);
     ensure(
       ["GET", "POST"].includes(route.method) &&
-        /^\/[a-zA-Z0-9/_-]*$/.test(route.path) &&
-        !route.path.includes("//"),
+        // Tool IDs use dots within a segment. Never allow URL dot segments.
+        typeof route.path === "string" &&
+        route.path.startsWith("/") &&
+        !route.path.includes("//") &&
+        route.path
+          .split("/")
+          .every(
+            (segment) =>
+              segment === "" ||
+              /^[a-zA-Z0-9_-]+(?:[.][a-zA-Z0-9_-]+)*$/.test(segment),
+          ),
     );
     routes.set(name, { ...route, check: validator(route.schema) });
   }
