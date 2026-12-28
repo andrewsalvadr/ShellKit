@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.22.2 <23"
+  },
+  "name": "@shellkit/http",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "dependencies": {
+    "@shellkit/contracts": "0.1.0",
+    "ipaddr.js": "^2"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.22.2 <23"
+  },
+  "name": "shellkit",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "node examples/quick-start.js",
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "tsc -p jsconfig.json",
+    "types": "tsc -p tsconfig.types.json && node scripts/types.js && tsc --strict --noEmit --module nodenext --target es2022 tests/consumer.ts",
+    "smoke": "node scripts/smoke.js",
+    "verify": "npm run lint && npm run format:check && npm run check && npm run types && npm test && npm run smoke && npm pack --workspaces --dry-run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22",
+    "eslint": "^10.17.0",
+    "globals": "^16",
+    "prettier": "^3",
+    "typescript": "~5.9.3"
+  }
+}

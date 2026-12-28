@@ -1,0 +1,249 @@
+// Public extension types and runtime validators. This layer has no runtime dependency on core.
+import { Ajv } from "ajv";
+export const contractVersion = "0.1.0";
+/**
+ * @typedef {{id:string,permissions:string[]}} Principal
+ * @typedef {{principal:Principal,signal?:AbortSignal,correlationId?:string,conversationId?:string,approvalId?:string,idempotencyKey?:string}} Options
+ * @typedef {{capability:string,optional?:boolean}} Requirement
+ * @typedef {{dependencies:Record<string,any>,config:Record<string,any>}} Services
+ * @typedef {Services & {principal:Principal,signal:AbortSignal,agentId?:string,collections:string[],correlationId:string,idempotencyKey?:string}} Context
+ * @typedef {{status:'succeeded'|'awaiting_approval',executionId:string,correlationId:string,output?:any,approvalId?:string}} Result
+ * @typedef {{executionId:string,correlationId:string,principalId:string,kind:string,id:string,status:string,source:string,agentId?:string,moduleId?:string,startedAt:string,endedAt:string,durationMs:number,error?:string}} Execution
+ * @typedef {{id:string,executionId:string,principalId:string,tool:string,agentId?:string,arguments:unknown,createdAt:number,expiresAt:number,status:'pending'|'approved'|'rejected'|'expired'|'consumed',reviewerId?:string}} Approval
+ * @typedef {{status:string,executionId:string,correlationId:string,eventId:string,outcomes?:{id:string,status:string,approvalId?:string,error?:string}[]}} DispatchResult
+ * @typedef {{id?:string,type:string,data:unknown,source?:string,version?:number,causationId?:string}} Event
+ * @typedef {Context & {executeTool:(id:string,input:unknown)=>Promise<Result>,dispatch:(event:Event)=>Promise<DispatchResult>}} TaskContext
+ * @typedef {{id:string,name:string,description:string,inputSchema:object,outputSchema?:object,requiredPermissions:string[],sideEffect:'read-only'|'internal-write'|'external-communication'|'financial'|'destructive',approval?:boolean,requires?:Requirement[],timeoutMs?:number,retries?:number,idempotent?:boolean,handler:(input:any,context:Context)=>any}} Tool
+ * @typedef {{id:string,type:string,handler:(event:Event & {id:string,timestamp:string,correlationId:string},context:TaskContext)=>any}} Handler
+ * @typedef {{id:string,intervalMs:number,principal:Principal,handler:(context:TaskContext)=>any}} Schedule
+ * @typedef {{id:string,name:string,version:string,description?:string,requires?:Requirement[],provides?:string[],configSchema?:object,tools?:Tool[],events?:{type:string,schema:object,version?:number}[],eventHandlers?:Handler[],schedules?:Schedule[],setup?:(services:Services)=>any,dispose?:()=>any}} Module
+ * @typedef {{id:string,name:string,instructions:string,aiProvider:string,allowedTools:string[],permissions:string[],knowledgeCollections?:string[],model?:object,limits?:{maxIterations?:number,maxToolCalls?:number,timeoutMs?:number}}} Agent
+ * @typedef {{instructions:string,messages:{role:string,text:string}[],tools:{id:string,description:string,inputSchema:object}[],results:{tool:string,input:unknown,output:any}[],model?:object,signal:AbortSignal}} Prompt
+ * @typedef {{type:'final',text:string}|{type:'tool',tool:string,input:unknown}} Proposal
+ * @typedef {{sourceId:string,title:string,collection:string,text:string,score?:number,url?:string,metadata?:object}} Source
+ * @typedef {{generate:(prompt:Prompt)=>Proposal|Promise<Proposal>}} AI
+ * @typedef {{search:(input:{collection:string,query:string},context:Context)=>Source[]|Promise<Source[]>}} Knowledge
+ * @typedef {{send:(destination:string,text:string,context:Context)=>Promise<{sent:boolean}>}} Messaging
+ * @typedef {{run:(action:string,input:unknown,context:Context)=>Promise<unknown>}} Automation
+ * @typedef {{request:(endpoint:string,input:object,signal?:AbortSignal)=>Promise<unknown>}} HTTP
+ * @typedef {{get:(key:string)=>any,set:(key:string,value:any)=>void,delete:(key:string)=>void}} Storage
+ * @typedef {{id:string,capability:string,service:object,dispose?:()=>any}} Adapter
+ * @typedef {{agentId:string,message:string,conversationId?:string,externalId:string}} Inbound
+ * @typedef {{id:string,identify:(externalId:string)=>Principal|undefined,setup:(receive:(message:Inbound)=>Promise<any>)=>any,dispose?:()=>any}} Channel
+ */
+
+/** Stable codes cross boundaries. Details belong only in trusted diagnostics. */
+export class ShellKitError extends Error {
+  /**
+   * @param {string} code - Public category.
+   * @param {string} [detail] - Local diagnostic.
+   */
+  constructor(code, detail = code) {
+    super(detail);
+    this.code = code;
+  }
+}
+/**
+ * Stop on an invalid invariant.
+ * @param {unknown} valid - Condition.
+ * @param {string} [code] - Category.
+ * @param {string} [detail] - Diagnostic.
+ * @returns {asserts valid}
+ */
+export function ensure(valid, code = "INVALID_CONFIGURATION", detail) {
+  if (!valid) throw new ShellKitError(code, detail);
+}
+/**
+ * Compile developer-owned JSON Schema once.
+ * @param {object} schema - Trusted contract.
+ * @returns {(value:unknown,code?:string)=>void} Throws on mismatches.
+ */
+export function validator(schema) {
+  try {
+    const check = new Ajv({
+      strict: true,
+      ownProperties: true,
+      addUsedSchema: false,
+    }).compile(schema);
+    return (value, code = "INVALID_CONFIGURATION") =>
+      ensure(
+        check(value),
+        code,
+        check.errors?.map((e) => e.instancePath + " " + e.message).join(", "),
+      );
+  } catch (error) {
+    throw new ShellKitError("INVALID_CONFIGURATION", String(error));
+  }
+}
+/**
+ * Closed object schema for input boundaries.
+ * @param {Record<string,any>} properties - Fields.
+ * @param {string[]} [required] - Mandatory keys.
+ * @returns {object}
+ */
+export function fields(properties, required = Object.keys(properties)) {
+  return { type: "object", properties, required, additionalProperties: false };
+}
+export const identifier = {
+  type: "string",
+  pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$",
+};
+export const label = { type: "string", minLength: 1, maxLength: 16000 };
+const positive = { type: "integer", minimum: 1, maximum: 2147483647 };
+const names = { type: "array", items: identifier, uniqueItems: true };
+const requires = {
+  type: "array",
+  items: fields({ capability: identifier, optional: { type: "boolean" } }, [
+    "capability",
+  ]),
+};
+const flag = { type: "boolean" },
+  object = { type: "object" };
+const principal = fields({ id: identifier, permissions: names });
+export const checks = {
+  principal: validator(principal),
+  id: validator(identifier),
+  configuration: validator(
+    fields(
+      {
+        name: label,
+        timezone: label,
+        modules: {
+          type: "object",
+          propertyNames: identifier,
+          additionalProperties: fields({ enabled: flag, config: object }, []),
+        },
+        retention: { ...positive, maximum: 100000 },
+        approvalMs: positive,
+        history: flag,
+      },
+      [],
+    ),
+  ),
+  tool: validator(
+    fields(
+      {
+        id: { ...identifier, pattern: "^[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$" },
+        name: label,
+        description: label,
+        inputSchema: object,
+        outputSchema: object,
+        requiredPermissions: { ...names, minItems: 1 },
+        sideEffect: {
+          enum: [
+            "read-only",
+            "internal-write",
+            "external-communication",
+            "financial",
+            "destructive",
+          ],
+        },
+        approval: flag,
+        requires,
+        timeoutMs: positive,
+        retries: { type: "integer", minimum: 0, maximum: 3 },
+        idempotent: flag,
+        handler: {},
+      },
+      [
+        "id",
+        "name",
+        "description",
+        "inputSchema",
+        "requiredPermissions",
+        "sideEffect",
+        "handler",
+      ],
+    ),
+  ),
+  module: validator(
+    fields(
+      {
+        id: identifier,
+        name: label,
+        version: {
+          type: "string",
+          pattern: "^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}$",
+        },
+        description: label,
+        requires,
+        provides: names,
+        configSchema: object,
+        tools: { type: "array", items: object },
+        events: {
+          type: "array",
+          items: fields(
+            { type: identifier, schema: object, version: positive },
+            ["type", "schema"],
+          ),
+        },
+        eventHandlers: {
+          type: "array",
+          items: fields({ id: identifier, type: identifier, handler: {} }),
+        },
+        schedules: {
+          type: "array",
+          items: fields({
+            id: identifier,
+            intervalMs: positive,
+            principal,
+            handler: {},
+          }),
+        },
+        setup: {},
+        dispose: {},
+      },
+      ["id", "name", "version"],
+    ),
+  ),
+  agent: validator(
+    fields(
+      {
+        id: identifier,
+        name: label,
+        instructions: label,
+        aiProvider: identifier,
+        allowedTools: names,
+        permissions: names,
+        knowledgeCollections: names,
+        model: object,
+        limits: fields(
+          {
+            maxIterations: { ...positive, maximum: 100 },
+            maxToolCalls: { type: "integer", minimum: 0, maximum: 100 },
+            timeoutMs: positive,
+          },
+          [],
+        ),
+      },
+      [
+        "id",
+        "name",
+        "instructions",
+        "aiProvider",
+        "allowedTools",
+        "permissions",
+      ],
+    ),
+  ),
+  event: validator(
+    fields(
+      {
+        id: identifier,
+        type: identifier,
+        source: identifier,
+        version: positive,
+        causationId: identifier,
+        data: {},
+      },
+      ["type", "data"],
+    ),
+  ),
+  proposal: validator({
+    oneOf: [
+      fields({ type: { const: "final" }, text: label }),
+      fields({ type: { const: "tool" }, tool: identifier, input: {} }),
+    ],
+  }),
+  message: validator(label),
+};

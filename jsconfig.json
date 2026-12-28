@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "maxNodeModuleJsDepth": 0,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "strictNullChecks": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": { "@shellkit/*": ["./packages/*/src/index.js"] }
+  },
+  "include": ["packages/*/src/**/*.js", "examples/*.js"]
+}

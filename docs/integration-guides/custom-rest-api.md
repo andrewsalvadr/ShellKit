@@ -1,0 +1,56 @@
+# Connect an existing company API
+
+**Implemented and runnable locally.** Run `node examples/existing-business-api.js` from the repository root. Open [the complete source](../../examples/existing-business-api.js) beside this guide. No live credentials or dashboard are required.
+
+```text
+Direct caller -----------+
+                         v
+Mock analyst -> company.revenue tool -> revenue.read -> fixed GET /revenue
+                         ^                                  |
+                         +---- { cents: 12500, currency: "USD" }
+```
+
+The company remains responsible for its own data. ShellKit authorizes access and checks the returned structure. The AI never chooses the destination.
+
+## Follow the connections
+
+1. The host creates a temporary mock company HTTP server bound to 127.0.0.1 on an OS-selected port. The fixture accepts a single GET with period=today and a per-run random bearer token. The fixture is the source of the amount.
+2. Define `fields({period:{const:"today"}})`. This rejects unknown keys, arbitrary date strings and caller-supplied URLs. For a real reporting period enforce range and account ownership too.
+3. Create httpService once with baseURL, token and a named endpoint. Path and method are hardcoded by the application. Only the parameter values travel from the model.
+4. Register the service as revenue.read. The finance module declares that capability. A different service implementing the same request method can replace it without changing the core.
+5. Declare company.revenue with a description, read-only classification and revenue.read permission. The identical capability and permission spelling is a host convention. One checks availability and the other checks access.
+6. The handler calls `ctx.dependencies["revenue.read"].request("today", input, ctx.signal)`. Forward the signal to cancel outstanding work. The output schema accepts integer cents and the expected currency. Reject missing data instead of guessing zero.
+7. Register the module, mock provider and analyst. Only company.revenue appears in allowedTools. Both the profile and caller need tools.execute and revenue.read. The caller also needs agents.invoke and agents.analyst.
+8. Start the runtime and call the tool directly. The example asserts the exact fixture response.
+9. Invoke the analyst. Its first proposal selects the registered tool and its second turn serializes the actual result. The host compares both values and checks history with executions.read.
+10. The finally block closes the runtime and server. No long-lived port or credential remains.
+
+Expected output includes 12500 cents, USD and three records, one agent and two tool calls. The agent and its nested call share a correlation ID. The direct call is independent.
+
+## Move to your company
+
+Conceptual replacement for the fixture binding. Confirm the actual read-only route, schema, access scope and credential type with the API owner. The path here belongs to the example. Use a server process and a scoped credential.
+
+```js
+const { COMPANY_ORIGIN, COMPANY_TOKEN } = process.env;
+if (!COMPANY_ORIGIN || !COMPANY_TOKEN)
+  throw Error("Missing company configuration");
+const service = httpService({
+  baseURL: COMPANY_ORIGIN,
+  token: COMPANY_TOKEN,
+  timeoutMs: 4000,
+  endpoints: {
+    today: { path: "/revenue", method: "GET", schema },
+  },
+});
+shell.registerAdapter({ id: "company", capability: "revenue.read", service });
+```
+
+This reference client supports a bare HTTPS origin, fixed simple paths, scalar GET parameters and JSON POST bodies. It supports bearer authentication. For OAuth refresh, signing, pagination, multiple currencies or provider-specific error codes, build a dedicated adapter. Keep secrets in closures and project only the business fields you intend to expose.
+
+## Safety checks and limitations
+
+- The helper blocks non-public IP ranges by default, checks DNS results at socket lookup, accepts IPv4 DNS addresses and numeric public IPv6 literals, disables redirect following and limits responses to one MiB. Paths allow letters, digits, slash, underscore and hyphen. Local plaintext requires an explicit trusted loopback literal and allowPrivate. That flag also permits private HTTPS destinations. Never let a caller set it. Apply an egress firewall and review the [OWASP SSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
+- No headers are returned. Common secret fields are stripped and reflected bearer values rejected. This cannot identify every sensitive business field. Use a closed output schema and an explicit projection. Tests cover redirects, secret echoes and disallowed destinations.
+- Non-2xx responses and malformed JSON become PROVIDER_ERROR. Timeouts and cancellation have distinct codes. Reconcile ambiguous writes externally. No webhook is needed for this read. For inbound changes verify the sender before publishing an event.
+- Before going live, compare a known account and date to its existing dashboard, attempt an unauthorized account, simulate expired credentials and confirm history contains no payload. Exercise direct access first and add the agent only after it passes.

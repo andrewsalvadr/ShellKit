@@ -1,0 +1,78 @@
+# REST API v1
+
+Generate OpenAPI directly from registered routes with `node scripts/openapi.js > /tmp/shellkit-openapi.json`. No web server starts during export. Schemas describe the shared envelope. Dynamic operation input and output contracts live with their registered tools.
+
+## Start a local server
+
+Run these commands in one terminal. The example registers only calculator. The token stays in that shell. Use `kill "$server"` at the end.
+
+```sh
+export SHELLKIT_TOKEN="$(node -p 'crypto.randomUUID()')"
+node examples/api.js &
+server=$!
+```
+
+After the server prints its address, try these calls.
+
+```sh
+curl -H "Authorization: Bearer $SHELLKIT_TOKEN" http://127.0.0.1:3030/api/v1/health
+curl -H "Authorization: Bearer $SHELLKIT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"input":{"a":2,"b":3}}' http://127.0.0.1:3030/api/v1/tools/calculator.add/execute
+```
+
+Success returns `{correlationId,data}`. Check data.status, especially awaiting_approval and failed event outcomes, even on HTTP 200. Failure returns `{correlationId,error:{code}}`. Authentication failures use 401, access failures 403, invalid bodies 400, missing resources 404 and approval conflicts 409.
+
+## Routes under /api/v1
+
+Every route requires authentication. See [permission table](permissions.md) for grants. Register matching components before using the full route set.
+
+| Method | Path                           | Request or response                                             |
+| ------ | ------------------------------ | --------------------------------------------------------------- |
+| GET    | /health                        | Lifecycle state                                                 |
+| GET    | /modules                       | Enabled module IDs                                              |
+| GET    | /agents                        | Profile IDs                                                     |
+| GET    | /tools                         | Operation IDs                                                   |
+| POST   | /events                        | id, type, data and optional integer version                     |
+| POST   | /agents/:agentId/chat          | message, optional conversationId, approvalId and idempotencyKey |
+| POST   | /tools/:toolId/execute         | input, optional approvalId and idempotencyKey                   |
+| GET    | /executions                    | offset defaults to 0, limit defaults to 25 and max is 100       |
+| GET    | /executions/:executionId       | One retained record                                             |
+| GET    | /approvals                     | Sanitized review items                                          |
+| POST   | /approvals/:approvalId/resolve | decision of approve or reject                                   |
+
+## JavaScript fetch
+
+```js
+const response = await fetch(
+  "http://127.0.0.1:3030/api/v1/tools/calculator.add/execute",
+  {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + process.env.SHELLKIT_TOKEN,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ input: { a: 2, b: 3 } }),
+  },
+);
+console.log(await response.json());
+```
+
+## Python standard library
+
+```python
+import json, os, urllib.request
+request = urllib.request.Request(
+    "http://127.0.0.1:3030/api/v1/tools/calculator.add/execute",
+    data=json.dumps({"input": {"a": 2, "b": 3}}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["SHELLKIT_TOKEN"],
+             "Content-Type": "application/json"},
+)
+with urllib.request.urlopen(request, timeout=5) as response:
+    print(json.load(response)["data"]["output"])
+```
+
+## Application integration
+
+Use [the server host](../examples/api.js) as the composition root. createApi requires authenticate(header) returning a principal or undefined. The development bearer map has no rotation or expiration. Replace it for deployment. Default CORS grants no cross-origin access. Pass exact trusted origins in origins. Requests are limited to 64 KiB and 60 per minute per IP by default. Configure requestsPerMinute for the application. Use explicit loopback binding, a trusted TLS edge and appropriate per-user limits. Calling app.close() also stops the attached runtime.
+
+See [n8n HTTP Request](integration-guides/n8n.md) and [Next.js](channels.md). PHP and other clients use the same JSON and bearer contract. The events route is for authenticated publishers. Verify external webhook signatures and replay protection separately before dispatching a trusted event.

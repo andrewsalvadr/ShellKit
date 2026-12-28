@@ -1,0 +1,16 @@
+# Adapter contracts · 0.1.0
+
+Bind a trusted object with `shell.registerAdapter({id, capability, service, dispose})`. Dispose is optional. One capability has one owner. Use different capability names for distinct AI instances and point aiProvider at the adapter ID. These shapes are exported as types from [contracts](../packages/contracts/src/index.js).
+
+| Interface  | Call                                                         | Return                                          |
+| ---------- | ------------------------------------------------------------ | ----------------------------------------------- |
+| AI         | generate({instructions,messages,tools,results,model,signal}) | {type:"final",text} or {type:"tool",tool,input} |
+| Knowledge  | search({collection,query},context)                           | Array of Source objects                         |
+| Messaging  | send(destination,text,context)                               | Promise of {sent:boolean}                       |
+| Automation | run(action,input,context)                                    | Promise of normalized data                      |
+| HTTP       | request(endpoint,input,signal)                               | Promise of JSON data                            |
+| Storage    | get, set, delete                                             | Synchronous values, injected at creation        |
+
+A service is intentionally narrow. Restrict workflow names, message destinations and API paths inside the service. Validate both directions. Reject unsupported features explicitly. Convert transient provider failure to ShellKitError with code PROVIDER_ERROR. Use a separate error for permanent refusals. Only configured tools retry. Do not return raw SDK objects or include headers in thrown messages.
+
+For a replacement, keep capability and service methods unchanged. Swap the object at registration. See [two reporting providers](../examples/event-driven.js) and [a custom AI implementation](../examples/multiple-agents.js). Public exports form the 0.1 contract. Provider features and future durable storage are evolving. Import only package roots.
