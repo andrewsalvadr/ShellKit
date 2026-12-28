@@ -1,6 +1,6 @@
 // Direct, agent and task calls share authorization, approval, timeout and retry rules.
 import { checks, ensure, explain, ShellKitError } from "@shellkit/contracts";
-import { authorize, bounded, checkSignal } from "./execution.js";
+import { authorize, bounded, checkSignal, copyData } from "./execution.js";
 import { approvalQueue } from "./approvals.js";
 
 /**
@@ -78,7 +78,7 @@ export function toolEngine(env) {
       }
       checkSignal(signal);
       tool.output?.(output, "INVALID_OUTPUT");
-      return { output: structuredClone(output) };
+      return { output: copyData(output, "INVALID_OUTPUT", "tool output") };
     }
   }
 
@@ -91,7 +91,8 @@ export function toolEngine(env) {
    */
   function execute(id, input, options) {
     const tool = env.plan.tools.get(id);
-    const args = structuredClone(input);
+    // Copy now, so the caller cannot change the input after it was checked.
+    const args = copyData(input, "INVALID_INPUT", "tool input");
     return env.record(
       "tool",
       id,

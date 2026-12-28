@@ -43,6 +43,25 @@ function cancellation(signal) {
 }
 
 /**
+ * Copy data that crosses a boundary, so neither side can change it later.
+ * Functions and other live objects cannot be copied or stored as records.
+ * @param {any} value - Input, event or handler result.
+ * @param {string} code - Error category for this boundary.
+ * @param {string} subject - Name of the value for the error message.
+ * @returns {any} Independent copy.
+ */
+export function copyData(value, code, subject) {
+  try {
+    return structuredClone(value);
+  } catch {
+    throw new ShellKitError(
+      code,
+      subject + " must contain only plain data, without functions",
+    );
+  }
+}
+
+/**
  * Stop at an execution boundary after cancellation.
  * @param {AbortSignal} signal - Effective signal.
  */
@@ -78,6 +97,33 @@ export async function bounded(parent, ms, work) {
     clearTimeout(timer);
     if (cancel) signal.removeEventListener("abort", cancel);
   }
+}
+
+// Every other failure code is recorded as failed.
+/** @type {Record<string,string>} */
+const failureStatuses = {
+  PERMISSION_DENIED: "denied",
+  EXECUTION_TIMEOUT: "timed_out",
+  EXECUTION_CANCELLED: "cancelled",
+};
+
+/**
+ * Turn anything a handler threw into one framework error for the caller.
+ * @param {unknown} error - Original failure.
+ * @param {AbortSignal|undefined} signal - Caller cancellation.
+ * @param {string} subject - Work that failed, such as "tool math.double".
+ * @returns {ShellKitError} Error with a stable code.
+ */
+function normalizeFailure(error, signal, subject) {
+  // An aborted operation may throw a provider-specific error while unwinding.
+  if (signal?.aborted) return cancellation(signal);
+  if (error instanceof ShellKitError && /^[A-Z_]{1,64}$/.test(error.code))
+    return error;
+  return new ShellKitError(
+    "EXECUTION_FAILED",
+    subject + " threw an error. See cause",
+    { cause: error },
+  );
 }
 
 /**
@@ -166,22 +212,12 @@ export function recorder(env) {
         }
         return { ...result, executionId, correlationId, status: entry.status };
       } catch (error) {
-        // An aborted operation may throw a provider-specific error while unwinding.
-        const failure = options.signal?.aborted
-          ? cancellation(options.signal)
-          : error instanceof ShellKitError && /^[A-Z_]{1,64}$/.test(error.code)
-            ? error
-            : new ShellKitError(
-                "EXECUTION_FAILED",
-                kind + " " + id + " threw an error. See cause",
-                { cause: error },
-              );
-        entry.status =
-          {
-            PERMISSION_DENIED: "denied",
-            EXECUTION_TIMEOUT: "timed_out",
-            EXECUTION_CANCELLED: "cancelled",
-          }[failure.code] ?? "failed";
+        const failure = normalizeFailure(
+          error,
+          options.signal,
+          kind + " " + id,
+        );
+        entry.status = failureStatuses[failure.code] ?? "failed";
         const code = publicErrorCode(failure);
         Object.assign(entry, { error: code });
         if (isolate)

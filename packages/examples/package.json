@@ -7,6 +7,11 @@
   },
   "name": "@shellkit/examples",
   "description": "Reference modules, agents and a console channel for ShellKit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewsalvadr/ShellKit.git",
+    "directory": "packages/examples"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -7,6 +7,11 @@
   },
   "name": "@shellkit/api",
   "description": "Optional authenticated REST API for a ShellKit runtime",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewsalvadr/ShellKit.git",
+    "directory": "packages/api"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

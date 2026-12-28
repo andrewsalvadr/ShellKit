@@ -1,7 +1,7 @@
 // Events and schedules enter through the same scoped execution context.
 import { randomUUID } from "node:crypto";
 import { checks, ensure } from "@shellkit/contracts";
-import { authorize, bounded, checkSignal } from "./execution.js";
+import { authorize, bounded, checkSignal, copyData } from "./execution.js";
 
 /**
  * Keep each handler's outcome, and surface the most actionable status on the event.
@@ -65,7 +65,11 @@ export function automation(env, execute) {
     // Hosts often forward an optional upstream ID. Treat undefined like a missing
     // key, otherwise every event without an ID would share one duplicate claim.
     const { id = randomUUID(), source = "host", version = 1, ...rest } = event;
-    const envelope = structuredClone({ ...rest, id, source, version });
+    const envelope = copyData(
+      { ...rest, id, source, version },
+      "INVALID_INPUT",
+      "event",
+    );
     checks.event(envelope, "INVALID_INPUT");
     return env.record(
       "event",

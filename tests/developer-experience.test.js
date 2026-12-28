@@ -352,10 +352,14 @@ test("every package shares the version of the extension contract", () => {
     const {
       version,
       description,
+      license,
+      repository,
       dependencies = {},
     } = read("packages/" + name + "/package.json");
     assert.equal(version, contractVersion, name);
     assert.ok(description, name + " needs a description");
+    assert.equal(license, "MIT");
+    assert.equal(repository.directory, "packages/" + name);
     for (const [dependency, range] of Object.entries(dependencies))
       if (dependency.startsWith("@shellkit/"))
         assert.equal(range, contractVersion, name + " -> " + dependency);

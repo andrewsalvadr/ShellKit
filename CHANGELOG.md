@@ -47,6 +47,7 @@ These changes can affect a host written for an earlier commit.
 
 ### Fixed
 
+- Functions and other live objects in tool input or event data give INVALID_INPUT, and in tool output INVALID_OUTPUT. Previously callers received a raw JavaScript error.
 - Losing an execution record no longer turns finished work into a failure.
 - Events dispatched with an undefined ID get a new ID. Previously only the first was delivered.
 - An event keeps the failures, denials, timeouts and cancellations of its handlers. Cancelling a dispatch stops the remaining handlers.

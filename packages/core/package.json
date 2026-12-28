@@ -7,6 +7,11 @@
   },
   "name": "@shellkit/core",
   "description": "ShellKit runtime for registration, access control and execution",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewsalvadr/ShellKit.git",
+    "directory": "packages/core"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

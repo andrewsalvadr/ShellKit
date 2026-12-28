@@ -7,6 +7,11 @@
   },
   "name": "@shellkit/contracts",
   "description": "Shared types, schema checks and errors for ShellKit extensions",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewsalvadr/ShellKit.git",
+    "directory": "packages/contracts"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

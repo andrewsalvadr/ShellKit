@@ -7,6 +7,11 @@
   },
   "name": "@shellkit/sdk",
   "description": "Checked definition helpers for ShellKit tools, modules, agents and providers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andrewsalvadr/ShellKit.git",
+    "directory": "packages/sdk"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
