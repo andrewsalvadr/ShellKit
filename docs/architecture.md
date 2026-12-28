@@ -1,22 +1,83 @@
-# ShellKit 0.1 extension contract
+# Architecture
 
-The host constructs createShellKit(options), registers trusted definitions with registerModule, registerTool, registerAdapter, registerChannel and registerAgent, then calls validate(), initialize() and start(). stop() drains work and disposes resources. Rebuild to change registration. Registries, approvals, timers and duplicate protection belong to one instance.
+ShellKit is a runtime that your application creates. Your application chooses the blocks. ShellKit connects them, checks every call and records what happened. It contains no business rules of its own.
 
-- A module supplies id, name, version and optional requires, provides, tools, events, eventHandlers, schedules and lifecycle hooks. Requirements name a capability, may specify required methods and may be optional. Resolve dependencies before startup. Each capability has one owner. Bind concrete services through adapters or expose module operations through tools.
-- Tools have a namespaced id, name, description, inputSchema, requiredPermissions, sideEffect and handler(input, context). Context exposes declared services and the effective identity. Handler results may have an outputSchema. The host calls executeTool(id, input, options).
-- invokeAgent(id, message, options) supplies instructions, scoped history, filtered tool definitions and actual tool results to an AI adapter. Its generate method proposes a tool and input or returns text. All proposals go through the tool executor.
-- dispatch(event, options) runs registered handlers in order. Scheduled tasks use intervalMs and a configured service principal. Both receive a limited context for subsequent work.
-- options.principal is a trusted host assertion. Network clients cannot set it. Correlation IDs link work. Pending approvals require explicit resolution and a fresh call using the original identity and input.
-- Channels translate verified identities and messages. The optional HTTP package calls the same public methods as JavaScript clients.
+## The layers
 
-Contracts sit below SDK, adapters and core. API depends on core. Reference configurations live above these layers. No runtime plugin downloads.
+```mermaid
+flowchart TD
+  Host[Your application] --> API[api: optional REST server]
+  Host --> Core[core: runtime]
+  API --> Core
+  Host --> Blocks[Your modules, agents and adapters]
+  Blocks --> SDK[sdk: definition helpers]
+  Core --> SDK
+  SDK --> Contracts[contracts: shared types and checks]
+```
 
-## Package boundaries and dependencies
+In words: contracts is the bottom layer and imports no other ShellKit package. The SDK uses contracts. Core uses both. The REST package sits on top of core, so a host without a web server never loads it. An arrow never points upwards, and `tests/boundaries.test.js` checks this.
 
-- Core imports SDK and contracts. SDK imports contracts. The optional API consumes core and contracts. HTTP and testing use contracts. Examples use SDK and contracts. Host scripts assemble these from public exports.
-- Ajv checks JSON Schema and rejects invalid data before a handler runs. Only trusted developers supply schemas.
-- Fastify handles HTTP routing, serialization and injection tests. Its Swagger plugin derives OpenAPI from the registered schemas. Its CORS and rate-limit plugins apply explicit browser origins and IP limits.
-- ipaddr.js classifies IPv4 and IPv6 addresses, including mapped addresses, for the restricted HTTP client. Native Node HTTP, DNS, timers, UUIDs, abort signals and the test runner cover the rest.
-- ESLint, its recommended JavaScript rules and globals check mistakes in Node ESM. Prettier keeps formatting consistent. TypeScript and Node type declarations check JSDoc and generate consumer declarations. There is no transpilation step for running ShellKit.
+| Package   | May import            | Outside dependency and reason                        |
+| --------- | --------------------- | ---------------------------------------------------- |
+| contracts | Nothing from ShellKit | Ajv checks data against JSON Schema                  |
+| sdk       | contracts             | None                                                 |
+| core      | contracts, sdk        | None                                                 |
+| http      | contracts             | ipaddr.js recognizes private network addresses       |
+| testing   | contracts             | None                                                 |
+| examples  | contracts, sdk        | None                                                 |
+| api       | contracts, core       | Fastify and its CORS, rate limit and Swagger plugins |
 
-The source of truth is the public package exports and [contract definitions](../packages/contracts/src/index.js). Internal registries and generated file paths are private. Treat 0.1 as an early API and pin compatible versions. Changes to extension shapes should be reflected in schemas, JSDoc, test hosts and the changelog together.
+ESLint, Prettier and TypeScript are development tools. ShellKit runs as plain JavaScript without a build step.
+
+## The blocks
+
+| Block   | Its job                                                      | It never                        |
+| ------- | ------------------------------------------------------------ | ------------------------------- |
+| Module  | Groups tools, events, handlers and schedules for one feature | Reaches into another module     |
+| Tool    | Performs one checked operation                               | Runs without a permission check |
+| Agent   | Asks a model what to do next                                 | Runs an operation itself        |
+| Adapter | Translates one outside service                               | Decides who may use it          |
+| Channel | Translates messages and verified senders                     | Contains business rules         |
+
+Blocks find each other through a **capability**, which is a name such as `records.read`. The reporting module asks for that name. Your application decides which adapter provides it.
+
+## From creation to shutdown
+
+1. **Create.** `createShellKit(settings)` checks the settings. Each runtime has its own registries, approvals, timers and records.
+2. **Register.** ShellKit checks each definition and copies its settings. Nothing runs yet.
+3. **Validate.** `validate()` connects everything and names any missing block. `start()` repeats this check.
+4. **Initialize.** Setup hooks run one after another, providers before the modules that need them.
+5. **Start.** Channels open, then timers begin. The state becomes `running`.
+6. **Work.** Tools, events, agents and schedules are accepted.
+7. **Stop.** New work is refused, timers stop, running work finishes, then resources close in reverse order.
+
+If a setup hook fails, ShellKit closes everything it had already opened. To change the registered blocks, build a new runtime. See the [lifecycle states](configuration.md).
+
+## The path of one tool call
+
+Direct calls, agents, event handlers and schedules all use this path. The first failed check ends the call.
+
+| Step | Check                                                             | Error code                              |
+| ---- | ----------------------------------------------------------------- | --------------------------------------- |
+| 1    | The runtime is running and the caller has a valid identity        | NOT_RUNNING or PERMISSION_DENIED        |
+| 2    | An agent call names a tool in allowedTools                        | PERMISSION_DENIED                       |
+| 3    | The caller has tools.execute                                      | PERMISSION_DENIED                       |
+| 4    | The tool exists                                                   | TOOL_NOT_FOUND                          |
+| 5    | The caller has the tool's own permissions                         | PERMISSION_DENIED                       |
+| 6    | The input matches the schema                                      | INVALID_INPUT                           |
+| 7    | The deadline starts, and the host policy allows this exact action | EXECUTION_TIMEOUT or PERMISSION_DENIED  |
+| 8    | The idempotency key is new, and a write has been approved         | DUPLICATE_ACTION, or a pending approval |
+| 9    | The handler runs with only the services it declared               | EXECUTION_FAILED or a provider code     |
+| 10   | The output matches the schema                                     | INVALID_OUTPUT                          |
+
+ShellKit then records the outcome and returns the result. Required services are not checked here, because startup already did that. For an agent call, "the caller" means the permissions that the person and the agent both have.
+
+## Who is trusted?
+
+Your application, its modules and its adapters are trusted code. Model replies, messages, webhook bodies, search results and HTTP input are not. ShellKit checks untrusted data at the border. It does not isolate trusted code, so review a module before you install it.
+
+The application states who is calling through `principal`. REST clients cannot send one. The server derives it from the login. See [permissions](permissions.md) and [security limits](../SECURITY.md).
+
+## What can change?
+
+The public package exports and the [contract definitions](../packages/contracts/src/index.js) are the supported interface. Everything else is internal. See the [contract version rules](adapters.md#contract-version).

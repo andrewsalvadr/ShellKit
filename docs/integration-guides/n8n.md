@@ -1,15 +1,63 @@
-# n8n workflows
+# n8n
 
-**Design only.** An automation adapter can start an approved workflow. An n8n workflow can also be a client of the existing REST API. Use an isolated instance and credentials limited to the target workflow.
+**Status: documentation only.** Read the [shared rules](README.md) first.
 
-## ShellKit calls a workflow
+| Question           | Answer                                                            |
+| ------------------ | ----------------------------------------------------------------- |
+| What does it do?   | Runs visual workflows that connect many services                  |
+| Where does it fit? | Either ShellKit starts a workflow, or a workflow calls ShellKit   |
+| Extension type     | An automation.run adapter, or no extension when n8n is the client |
+| You need           | An n8n instance and permission to edit the workflow               |
+| Access             | One secret per workflow                                           |
+| Environment        | WORKFLOW_ORIGIN and WORKFLOW_TOKEN                                |
 
-Configure a [Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) with POST and header authentication. Record the correct environment URL privately. Keep WORKFLOW_ORIGIN and WORKFLOW_TOKEN server-side. Confirm test versus active production URLs. Use a fixed path and matching authorization header. If your gateway signs payloads, verify timestamp, signature and replay ID before starting work.
+## ShellKit starts a workflow
 
-Implement `run(action,input,context)` with a fixed action lookup. Validate the body, pass an idempotency key, and map the response into a receipt such as `{accepted:true, jobId}`. Acceptance alone does not prove completion. Register `shell.registerAdapter({id:"workflow",capability:"automation.run",service})`. Use a reviewed write tool to call it. The receiving workflow must store duplicate keys before effects.
+1. Add a [Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) that accepts POST.
+2. Choose header authentication. Use the header name `Authorization` and the value `Bearer` followed by your secret, because httpService sends that header.
+3. Copy the path from the production URL. The test URL only works while you are listening for a test event in the editor.
+4. Connect it to the automation capability.
 
-## Workflow calls ShellKit
+```js
+const workflows = httpService({
+  baseURL: process.env.WORKFLOW_ORIGIN,
+  token: process.env.WORKFLOW_TOKEN,
+  endpoints: {
+    remind: { method: "POST", path: "/webhook/remind", schema: reminder },
+  },
+});
+shell.registerAdapter({
+  id: "n8n",
+  capability: "automation.run",
+  service: {
+    run: (action, input, ctx) => workflows.request(action, input, ctx.signal),
+  },
+});
+```
 
-Use [HTTP Request](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/) with POST, your trusted ShellKit origin plus `/api/v1/tools/calculator.add/execute`, bearer credentials and JSON body `{"input":{"a":2,"b":3}}`. Grant tools.execute and calculator.execute. Read data.output.result and check data.status. Never put tokens in workflow exports. A remote worker needs an authenticated reachable server. Its own loopback cannot reach your laptop.
+The path and the reminder schema are examples. The tool that calls run should be marked external-communication so that it waits for approval. Input is the validated tool input. Output is the JSON that your workflow returns.
 
-Start with mockAutomation and the [REST fixture](../api-reference.md). In staging verify 5, a denied token, duplicate handling and a slow response. Set timeouts at both ends. Reconcile unknown delivery before retrying. Avoid triggering the same workflow recursively.
+A workflow can reply before it finishes. Treat an early reply as "accepted", not as "done". Send the idempotency key in the body and let the workflow store it, so a repeated request does nothing twice.
+
+## A workflow calls ShellKit
+
+Use an [HTTP Request node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/) with the [REST API](../api-reference.md).
+
+| Field           | Value                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------- |
+| Method and path | POST `/api/v1/tools/calculator.add/execute`                                             |
+| Authentication  | Header `Authorization` with `Bearer` and the ShellKit token, saved as an n8n credential |
+| JSON body       | `{"input":{"a":2,"b":3}}`                                                               |
+| Result          | Read `data.output.result` and check `data.status`                                       |
+
+Give that token a principal with only tools.execute and calculator.execute. An n8n server on another machine cannot reach 127.0.0.1 on your laptop.
+
+## Test it
+
+1. Use mockAutomation in place of the adapter.
+2. With a test workflow, check a wrong secret, a repeated key and a slow reply.
+3. Set a timeout on both sides and check the workflow's execution list when a result is unclear.
+
+## Limitations
+
+ShellKit cannot see what a workflow does after it replies. Do not let a workflow call the tool that started it. Exported workflows can contain private details, so review them before sharing.

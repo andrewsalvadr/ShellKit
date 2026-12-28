@@ -1,25 +1,35 @@
 # Two to three minute walkthrough
 
-**0:00 — Show the README**
+The spoken text is about 370 words. Read it in your own words. Before recording, run each command once and enlarge the terminal font.
 
-ShellKit is an open-source framework for developers and automation specialists. Imagine two companies asking you to automate a report. Each has different data and different people who can see it. You still need a way to check permissions, connect an API, run an operation and understand what happened. ShellKit gives you those common pieces. The company decides what business operations it wants.
+**0:00 · Show the README**
 
-**0:30 — Run npm start**
+Hi, I'm Andrew. This is ShellKit, an open-source JavaScript framework I'm building for business automation.
 
-This is a small JavaScript application. It creates a runtime, registers a greeting module and runs a tool. A module is a group of related features. A tool is one operation you can call. Even here the caller needs permission. There is no AI account involved.
+Here's the problem. Every time you automate something for a company, you build the same things again. You connect an API, check who is allowed to do what, run a job on a timer, and maybe let an AI assistant help. ShellKit gives you those common parts, and you add the business rules.
 
-**0:55 — Run the event example**
+**0:30 · Run `node examples/plug-and-play.js`**
 
-Here the reporting module says it needs a service that can read records. The first host supplies one row. The second supplies two. The same module works in both. You can also use a business event or an hourly timer to trigger work. The execution history shows which handler and tool ran.
+I think of it like building blocks. These are four small applications made from the same blocks. The first one is only a report on a timer. There's no AI in it. The second is the same report with a different data source. Then two assistants, and then one of them switched off.
 
-**1:25 — Run the company API example**
+At the end I remove a block that something still needs. ShellKit doesn't start and fail later. It tells me which agent needs which block.
 
-This temporary server represents an existing company system. I can ask for revenue directly or let a simulated AI agent request the same tool. The agent proposes the call. ShellKit checks the arguments and permissions. The API supplies the actual number. The agent receives that result without seeing the API credential.
+**1:05 · Run `node examples/existing-business-api.js`**
 
-**1:55 — Show the approvals example**
+Here a small local server plays the role of a company's existing system. I ask for today's revenue directly, and then a simulated AI agent asks for it.
 
-Here a mock notification pauses for review. The reviewed arguments must match when the caller tries again. The outbox changes only after approval. These examples use local state, so they are for learning and testing.
+The important part is that the AI only makes a suggestion. ShellKit checks the permission and the input, and the company's API supplies the number. The AI never sees the password. You can also see two refused calls, and the company received only two requests.
 
-**2:20 — Close on the roadmap**
+**1:40 · Run `node examples/approvals.js`**
 
-The next project could put the same framework behind a virtual company. I want to show simulated clicks, payments and reports, then privately demonstrate selected live integrations. The public framework today includes the execution engine, examples, tests and optional HTTP API. The business simulator and live service connections are future work.
+Some actions shouldn't happen automatically. This one wants to send a message, so it waits for a person. The approval is for this exact message. If someone changes it, the approval no longer counts. The delivery here is simulated.
+
+**2:05 · Show `docs/module-matrix.md`**
+
+I also wanted other developers to be able to understand it, so each block is documented with what it needs and what stops working if you remove it.
+
+**2:20 · Close**
+
+This is an early version. It runs in one process, and the examples use simulated services. My next project is a private demo of a virtual company with ads, payments and reports built on top of it.
+
+Thanks for watching.

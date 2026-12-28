@@ -1,6 +1,10 @@
 # Read the code in this order
 
-Open the linked file in each row and search for the named function. Start with a successful call. Then repeat with one permission removed.
+Read [how ShellKit works](how-shellkit-works.md) first. It explains the ideas without the code.
+
+Short on time? Read these five files: [quick-start.js](../../examples/quick-start.js), [basic.js](../../packages/examples/src/basic.js), [index.js of core](../../packages/core/src/index.js), [tools.js](../../packages/core/src/tools.js) and [plan.js](../../packages/core/src/plan.js). They cover most of the framework.
+
+Otherwise follow the table from top to bottom. Open each file and search for the named function. Start with a successful call. Then repeat with one permission removed.
 
 | File                                                                           | Who calls it and what happens next                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -31,5 +35,8 @@ Open the linked file in each row and search for the named function. Start with a
 | [packages/api/src/routes.js](../../packages/api/src/routes.js)                 | createApi calls registerRoutes. route adds the verified identity and passes each request to a public runtime method.                                                                                                     |
 | [packages/api/src/schemas.js](../../packages/api/src/schemas.js)               | route uses these shapes to write responses and generate OpenAPI. A field missing here is dropped from the response.                                                                                                      |
 | [packages/api/src/errors.js](../../packages/api/src/errors.js)                 | The server error handler calls describeError to choose a status and a safe code. Unknown failures become INTERNAL_ERROR.                                                                                                 |
+| [scripts/smoke.js](../../scripts/smoke.js)                                     | npm run smoke calls it to run every example and the README code.                                                                                                                                                         |
+| [scripts/types.js](../../scripts/types.js)                                     | npm run types calls it to create the type files that npm pack includes.                                                                                                                                                  |
+| [scripts/packages.js](../../scripts/packages.js)                               | npm run test:packages calls it to install the packed archives in a temporary project.                                                                                                                                    |
 
 For a debugging exercise, follow the executionId and correlationId assertions in [the API test](../../tests/api.test.js). One identifies an individual operation. The other ties related work together.

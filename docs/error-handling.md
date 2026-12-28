@@ -1,6 +1,8 @@
 # Errors and execution records
 
-Catch ShellKitError and branch on code. The message explains the problem to a trusted developer. Startup messages name the block and the cause, for example `agent business allows calculator.add, but module calculator is disabled`. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED, which REST clients see as INTERNAL_ERROR. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
+Every expected failure is a ShellKitError with a code and a message. Branch on the code, because message wording can change. For common mistakes, start with [troubleshooting](troubleshooting.md).
+
+The message explains the problem to a trusted developer. Startup messages name the block and the cause, for example `agent business allows calculator.add, but module calculator is disabled`. Public REST failures return allowlisted codes and a request correlation ID. Ordinary handler exceptions become EXECUTION_FAILED, which REST clients see as INTERNAL_ERROR. Event outcomes, history and the console channel retain only recognized framework error categories. Unrecognized extension codes become EXECUTION_FAILED. Custom transports can use publicErrorCode(error) from @shellkit/contracts to apply the same rule. Trusted JavaScript callers may still receive extension diagnostics. Never put sensitive values in identifiers or custom error codes.
 
 ## Find the real cause
 
@@ -22,27 +24,70 @@ The cause can contain private paths, hosts or customer data. Keep it in trusted 
 
 ## Look up a code
 
-| Symptom                                                           | Check                                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| INVALID_CONVERSATION                                              | Check the stored thread key and record format before retrying                                    |
-| CONVERSATION_BUSY                                                 | Wait for the previous turn in this thread to finish                                              |
-| INVALID_CONFIGURATION                                             | Required fields, exact keys, version, schema and interval                                        |
-| MISSING_CAPABILITY                                                | Compare the reported consumer with the matrix and adapter capability                             |
-| INVALID_CAPABILITY                                                | Check whether the named provider implements the method declared in requires                      |
-| MODULE_NOT_FOUND, AGENT_NOT_FOUND or CHANNEL_NOT_FOUND at startup | Configuration names a block that the host did not register                                       |
-| DUPLICATE_REGISTRATION                                            | Two blocks share an ID, or two providers supply one capability. The message names them           |
-| DEPENDENCY_CYCLE                                                  | Follow the printed path and remove one requirement                                               |
-| TOOL_NOT_FOUND                                                    | Disabled module or wrong dotted ID                                                               |
-| PERMISSION_DENIED                                                 | Caller, agent, collection and host policy                                                        |
-| INVALID_INPUT or INVALID_OUTPUT                                   | Required keys, types, unexpected fields and provider mapping                                     |
-| PROVIDER_ERROR                                                    | Temporary failure. Test with a deterministic adapter, then inspect sanitized private diagnostics |
-| PROVIDER_REJECTED                                                 | Permanent refusal. Check the credential, path and arguments sent to the provider                 |
-| STORAGE_ERROR                                                     | The storage adapter failed. See [storage failures](storage.md) before retrying                   |
-| DESTINATION_DENIED                                                | Unknown endpoint name, or a hostname that resolved to a private address                          |
-| EXECUTION_TIMEOUT or EXECUTION_CANCELLED                          | Check the downstream receipt before retrying                                                     |
-| APPROVAL_REQUIRED                                                 | The keyed proposal is approved. Resubmit with the matching approval ID.                          |
-| APPROVAL_MISMATCH                                                 | Reissue exactly the reviewed operation                                                           |
-| DUPLICATE_ACTION                                                  | Reconcile the original idempotency key                                                           |
+REST shows the status in the last column. A dash means that the code appears only in your own process.
+
+### Startup and setup
+
+| Code                                                   | What to check                                                  | REST |
+| ------------------------------------------------------ | -------------------------------------------------------------- | ---- |
+| INVALID_CONFIGURATION                                  | The message names the block and the wrong field                | -    |
+| MODULE_NOT_FOUND, AGENT_NOT_FOUND or CHANNEL_NOT_FOUND | Configuration names a block that the host did not register     | -    |
+| MISSING_CAPABILITY                                     | Register a provider for the service named in the message       | -    |
+| INVALID_CAPABILITY                                     | The provider exists, but lacks a method listed in requires     | -    |
+| DUPLICATE_REGISTRATION                                 | Two blocks share an ID, or two providers supply one capability | -    |
+| DEPENDENCY_CYCLE                                       | Follow the printed path and remove one requirement             | -    |
+| REGISTRATION_CLOSED                                    | Register blocks before start()                                 | -    |
+| INVALID_STATE                                          | A runtime starts once. Create a new one                        | -    |
+| STARTUP_CANCELLED                                      | stop() was called while the runtime was starting               | -    |
+
+### Calling tools, agents and events
+
+| Code                                               | What to check                                                                | REST |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- | ---- |
+| UNAUTHENTICATED                                    | The login is missing or wrong                                                | 401  |
+| PERMISSION_DENIED                                  | The missing permission, the agent's tool list, the collection or your policy | 403  |
+| INVALID_INPUT                                      | Required fields, types and unexpected fields                                 | 400  |
+| TOOL_NOT_FOUND, AGENT_NOT_FOUND or EVENT_NOT_FOUND | The ID is wrong or its block is switched off                                 | 404  |
+| EXECUTION_NOT_FOUND                                | The record never existed or was removed to stay within retention             | 404  |
+| NOT_RUNNING                                        | The runtime has not started or is stopping                                   | 503  |
+| EVENT_DEPTH                                        | Events started each other more than eight levels deep. Look for a loop       | 500  |
+| TOOL_LIMIT or ITERATION_LIMIT                      | The model asked for more tools or replies than the agent's limits allow      | 422  |
+| CONVERSATION_BUSY                                  | Wait for the previous reply in this thread                                   | 409  |
+| INVALID_CONVERSATION                               | The stored chat record has an unknown format                                 | 500  |
+
+### Approvals and repeated calls
+
+| Code               | What to check                                                             | REST |
+| ------------------ | ------------------------------------------------------------------------- | ---- |
+| APPROVAL_REQUIRED  | The action is approved. Send it again with the approvalId                 | 409  |
+| APPROVAL_MISMATCH  | The caller, agent, tool, input or key differs from the reviewed action    | 409  |
+| APPROVAL_INVALID   | The request was already decided or used                                   | 409  |
+| APPROVAL_EXPIRED   | Ask for a new review with a new key                                       | 410  |
+| APPROVAL_NOT_FOUND | The ID is wrong, or the process restarted                                 | 404  |
+| DUPLICATE_ACTION   | This key was already used. Check the destination before you try a new key | 409  |
+
+### Work that failed
+
+| Code                | What to check                                                             | REST |
+| ------------------- | ------------------------------------------------------------------------- | ---- |
+| EXECUTION_FAILED    | Your handler threw an error. Read cause                                   | 500  |
+| PROVIDER_ERROR      | A temporary failure of an outside service. Read cause                     | 502  |
+| PROVIDER_REJECTED   | The service refused the request. Check the credential, path and arguments | 502  |
+| INVALID_OUTPUT      | The result does not match the schema, or the reply was unusable           | 502  |
+| DESTINATION_DENIED  | Unknown endpoint name, or an address on a private network                 | 502  |
+| EXECUTION_TIMEOUT   | The deadline passed. The outside service may still finish the work        | 504  |
+| EXECUTION_CANCELLED | The caller cancelled. Check the outside service before you repeat a write | 408  |
+| STORAGE_ERROR       | The storage adapter failed. See [storage failures](storage.md)            | 503  |
+
+### Only in REST replies
+
+| Code              | Meaning                                                                    | REST |
+| ----------------- | -------------------------------------------------------------------------- | ---- |
+| NOT_FOUND         | No such route                                                              | 404  |
+| TOO_LARGE         | The body is larger than 64 KiB                                             | 413  |
+| UNSUPPORTED_MEDIA | Send JSON with the content type application/json                           | 415  |
+| RATE_LIMIT        | Too many requests from this address                                        | 429  |
+| INTERNAL_ERROR    | Any failure listed with status 500. The server's own error has the details | 500  |
 
 ## Retry policy
 

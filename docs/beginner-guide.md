@@ -9,7 +9,7 @@ In the cloned repository use `nvm install`, `nvm use` and `npm ci`. Run `npm sta
 5. Execute `greeter.hello`. Try removing `greeter.use`. Expect `PERMISSION_DENIED` and a message naming the missing permission. Put it back and misspell `name`. Expect `INVALID_INPUT`.
 6. Stop the runtime. Long-running hosts should use a finally block or an application shutdown hook.
 
-A **capability** names what another block can do. An **adapter** translates that promise to a particular system. An **agent** asks to use tools. A **channel** translates messages. A **correlation ID** links the records from one request.
+A **capability** names what another block can do. An **adapter** translates that promise to a particular system. An **agent** asks to use tools. A **channel** translates messages. A **correlation ID** links the records from one request. The [terminology page](terminology.md) explains every other word.
 
 Next, follow the [examples in order](../examples/README.md) and try the [plug-in checklist](module-matrix.md).
 

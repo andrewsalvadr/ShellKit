@@ -39,6 +39,36 @@ Each registered channel has its own conversation namespace. Use a server-owned t
 
 ## Website chat and Next.js
 
-A browser should send message text to your authenticated server. In a Next.js Node route, verify the session, look up the authorized principal, derive the agent and conversation ID, and call invokeAgent on an application-scoped runtime. Alternatively forward the request to the [REST API](api-reference.md) with a short-lived server-issued per-user credential. Keep the ShellKit bearer token out of browser bundles and public environment variables. A shared service token collapses user identity unless a trusted gateway implements the mapping. Serverless instances can lose in-memory state. Use one long-running host for this release.
+The browser sends text to your own server. Your server knows who is logged in and calls ShellKit. This conceptual Next.js route shows the idea. `getShell` returns one started runtime, and `getUser` checks your session.
+
+```js
+// app/api/chat/route.js
+export const runtime = "nodejs";
+
+export async function POST(request) {
+  const user = await getUser(request);
+  if (!user) return Response.json({ error: "Sign in first" }, { status: 401 });
+  const { message } = await request.json();
+  const shell = await getShell();
+  try {
+    const { status, text } = await shell.invokeAgent("customer", message, {
+      principal: { id: user.id, permissions: user.permissions },
+      conversationScope: "website",
+      conversationId: user.threadId,
+      signal: request.signal,
+    });
+    return Response.json({ status, text });
+  } catch (error) {
+    return Response.json({ error: publicErrorCode(error) }, { status: 400 });
+  }
+}
+```
+
+- The agent, user and thread come from the server. The browser sends only the message.
+- Import publicErrorCode from @shellkit/contracts, so private details stay on the server.
+- Keep one runtime for the whole process. Development servers reload files, so store the started runtime on `globalThis`.
+- Use one long-running Node server for this release. Serverless instances can lose the in-memory state between requests.
+
+You can also run ShellKit as a separate service and call its [REST API](api-reference.md) from your server. Never put its token in browser code. If all users share one token, ShellKit sees them as one person.
 
 See the conceptual [Telegram](integration-guides/telegram.md), [Slack](integration-guides/slack.md) and [WhatsApp](integration-guides/whatsapp.md) channels.

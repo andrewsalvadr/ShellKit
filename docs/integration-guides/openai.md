@@ -1,14 +1,64 @@
-# OpenAI as an AI adapter
+# OpenAI
 
-**Design only.** A server adapter translates ShellKit's AI contract into a model request. It owns all provider-specific fields. Obtain project API access and a restricted server key permitted to use the selected model. Store it in application variables AI_API_KEY and AI_MODEL. Confirm availability, billing, supported schemas and tool capability in the [official function calling guide](https://developers.openai.com/api/docs/guides/function-calling/).
+**Status: documentation only.** Read the [shared rules](README.md) first.
 
-## Mapping
+| Question           | Answer                                                      |
+| ------------------ | ----------------------------------------------------------- |
+| What does it do?   | Runs language models that can suggest a function call       |
+| Where does it fit? | Behind an agent, as its AI provider                         |
+| Extension type     | defineAIProvider, registered with registerAdapter           |
+| You need           | An API account with billing and a project API key           |
+| Access             | A key limited to one project and only the endpoints you use |
+| Environment        | AI_API_KEY and AI_MODEL                                     |
 
-1. Start from the [custom AI provider example](../../examples/custom-ai-provider.js). Implement generate(prompt) from [the AI contract](../adapters.md). Map instructions separately from user and assistant messages. Keep credentials out of model settings. Supply only authorized definitions. Map dotted tool IDs to permitted provider names with a reversible lookup.
-2. Translate one proposed function call to `{type:"tool",tool,input}` after parsing its JSON arguments. Reject unknown names, invalid JSON and unsupported parallel calls. Never execute inside generate.
-3. On the next turn convert actual prompt.results into matching function outputs. For the Responses protocol preserve required prior response items and associate function_call_output with the provider call ID. Keep provider transcript state per invocation, for example keyed by the stable turn signal using a WeakMap. Do not mix concurrent users. Verify required reasoning items for the chosen model.
-4. Normalize completed text to `{type:"final",text}`. Handle refusals, incomplete output and unsupported tools explicitly. A text-only model should have a profile with no tools. Optional retrieval runs through knowledge.search.
+Choose a model in the [official documentation](https://developers.openai.com/api/docs/guides/function-calling/) and confirm that it supports function calling.
 
-Conceptual registration after implementing generate is `shell.registerAdapter(defineAIProvider({ id: "model", generate }))`. Point aiProvider at model. There is no inbound webhook for this flow.
+## Translate both directions
 
-Forward cancellation, cap tokens and budget, set maxIterations and maxToolCalls, and sanitize rate-limit or transport failures. Rehearse with mockAI and [agent tests](../../tests/agents.test.js). Then run a low-cost staging turn with calculator.add, inspect the result and cost, and attempt a denied operation. Model output can still be inaccurate.
+[custom-ai-provider.js](../../examples/custom-ai-provider.js) already does this for an invented format. These are the parts that change for the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
+
+| ShellKit gives generate | Send                                                                     |
+| ----------------------- | ------------------------------------------------------------------------ |
+| instructions            | instructions                                                             |
+| messages                | input messages with their role                                           |
+| tools                   | function tools with name, description and the input schema as parameters |
+| results                 | function_call_output items with the matching call_id                     |
+
+| OpenAI returns         | Return to ShellKit                                                   |
+| ---------------------- | -------------------------------------------------------------------- |
+| Message text           | `{ type: "final", text }`                                            |
+| One function_call item | `{ type: "tool", tool, input }`, after parsing its arguments as JSON |
+| Anything else          | Throw PROVIDER_ERROR                                                 |
+
+Points that are easy to miss:
+
+- ShellKit tool IDs contain dots. Convert them to a function name the API accepts and keep a map back to the original ID.
+- ShellKit accepts one proposal at a time. Set parallel_tool_calls to false.
+- The results from ShellKit do not contain a call_id. Keep the response items of the current turn yourself. The `signal` object is the same for every request in one turn, so it can be the key of a WeakMap.
+- For reasoning models, send the returned reasoning items back together with the function output.
+- Never run a tool inside generate.
+
+## Register it
+
+```js
+shell.registerAdapter(defineAIProvider({ id: "openai", generate }));
+shell.registerAgent({ ...profile, aiProvider: "openai" });
+```
+
+No webhook is involved.
+
+## Safety and errors
+
+Everything in the prompt leaves your server, including tool results and chat history. Decide which data may be sent. Set maxIterations, maxToolCalls and timeoutMs on the agent, and a spending limit in the OpenAI account. Pass `signal` to the request so that a cancelled turn stops waiting.
+
+Every error thrown by generate reaches the caller as PROVIDER_ERROR, with the original in cause. ShellKit does not retry the model call.
+
+## Test it
+
+1. Run your translation against a local server like the one in the example.
+2. With a test key, ask for a sum through calculator.add. Compare the answer with the tool record in history.
+3. Remove the caller's calculator.execute permission and repeat. The tool should no longer be offered to the model.
+
+## Limitations
+
+There is no streaming, image input or parallel tool use. A model can still describe a correct tool result incorrectly.

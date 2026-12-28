@@ -1,8 +1,7 @@
-// Run finite examples and check local links in tracked documentation directories.
+// Run every example as a new user would. tests/documentation.test.js checks the guides.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const guide = readFileSync("examples/README.md", "utf8");
 for (const file of readdirSync("examples")) {
@@ -45,25 +44,6 @@ async function checkServer() {
   console.log("Passed api.js");
 }
 await checkServer();
-for (const root of [".", "docs", "examples", ".github"]) {
-  for (const file of readdirSync(root, {
-    recursive: root !== ".",
-    encoding: "utf8",
-  })) {
-    if (!file.endsWith(".md")) continue;
-    const path = resolve(root, file);
-    for (const [, link] of readFileSync(path, "utf8").matchAll(
-      /\]\(([^)]+)\)/g,
-    )) {
-      if (!/^(https?:|#)/.test(link))
-        assert(
-          existsSync(resolve(dirname(path), link.split("#")[0])),
-          path + " -> " + link,
-        );
-    }
-  }
-}
-console.log("Local Markdown links passed");
 // Execute the three README sections together, exactly as a new user would.
 const snippets = [
   ...readFileSync("README.md", "utf8").matchAll(/```js\n([\s\S]*?)```/g),

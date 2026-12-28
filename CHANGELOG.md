@@ -2,56 +2,61 @@
 
 ## Unreleased
 
-- createShellKit rejects unknown settings. Previously a misspelled policy was ignored. Remove any extra keys you pass today.
-- Added defineAIProvider.
-- Errors name the wrong field, the missing permission or the next step. EXECUTION_FAILED and PROVIDER_ERROR keep the original error in cause for trusted code. REST responses and history still contain only codes.
-- Added runnable custom AI provider and custom channel examples, and a guide to all examples.
-- npm run types removes old declarations first, so packed archives contain only current files. Every package has a description.
+### Check your code
 
+These changes can affect a host written for an earlier commit.
+
+- createShellKit rejects unknown settings. Previously a misspelled policy was ignored. Remove any extra keys you pass today.
+- The HTTP adapter uses the new code PROVIDER_REJECTED for redirects and permanent 4xx refusals, which tools no longer retry. Unusable 2xx bodies are INVALID_OUTPUT and blocked private addresses are DESTINATION_DENIED. Update code that expected PROVIDER_ERROR.
+- Storage failures use the new code STORAGE_ERROR. Asynchronous, unreachable or corrupted storage fails at startup.
+- Agent history is separate for each interface. Older conversation keys stay unread. See [storage](docs/storage.md).
+- After approval, a keyed call must include the exact approval ID.
+- The REST request limit counts failed logins and unknown routes. Invalid API settings fail at startup.
+- Blank knowledge searches, malformed sources and citation links with embedded logins are rejected.
+- Error messages have new wording. Codes stay the same unless listed here.
+
+### Added
+
+- defineAIProvider and defineKnowledgeProvider.
+- connections() shows which block supplies each need.
 - Agents and channels can be switched off in configuration, like modules.
 - Event handlers accept optional, so a listener stays inactive when the event's module is absent.
-- Added connections() to show which block supplies each need.
-- Startup errors name the block, the cause and the unexpected or accepted values. Error codes are unchanged.
-
-- Losing an execution record no longer turns finished work into a failure. Supply onHistoryError to be told. Otherwise ShellKit prints one warning.
-- Storage failures use the new STORAGE_ERROR code and hide the original message. Asynchronous, unreachable or corrupted storage fails at startup. Adapters may return null for a missing record.
 - Schedules accept timeoutMs. A handler that outlives its deadline still blocks later ticks, so runs never overlap.
+- Event handlers and schedules can pass idempotency keys to tools.
+- Requirements can list method names. An incompatible provider fails with INVALID_CAPABILITY.
+- requireIndependentReviewer prevents people from approving their own requests.
+- maxHistoryTurns limits remembered chat turns.
+- onHistoryError reports a lost execution record. Without it, ShellKit prints one warning.
+- trustedProxies gives clients behind a reverse proxy separate request limits.
+- Knowledge queries accept a result limit.
+- Runnable examples for a custom AI provider, a custom channel, a knowledge provider, SQLite storage and plug-and-play applications.
+- Terminology, troubleshooting, architecture and integration guides. Tests check their links, code samples and error codes.
+
+### Improved
+
+- Errors name the block, the wrong field, the missing permission or the next step. EXECUTION_FAILED and PROVIDER_ERROR keep the original error in cause for trusted code. REST replies and history contain only codes.
+- History links nested work to its parent, event and pending approval. Tool records include the number of attempts.
+- Retries check the policy again and reuse the same input and key within one deadline.
 - Finished approval requests are limited by configuration.retention. Rejected and expired keys stay closed.
-- Added a SQLite storage example that keeps records across a restart.
-
-- Added trustedProxies so clients behind a reverse proxy have separate request limits. Inexact CORS origins and other invalid API settings now fail at startup.
-- Closing the API refuses new work immediately instead of after the last open request. Clients have about 30 seconds to send a request.
+- Storage adapters may return null for a missing record.
+- Registration copies settings, so later edits cannot change another host.
+- Closing the API refuses new work at once. Clients have about 30 seconds to send a request.
 - Disconnecting from a chat request cancels the agent turn. Direct tools and events continue.
-- OpenAPI now describes the data of every response and lists all public error codes. Bearer schemes are case-insensitive.
-- The company API example also shows a denied call and rejected input that never reach the company.
+- OpenAPI describes the data of every response and lists all public error codes.
+- npm run types removes old declarations first, so packed archives contain only current files.
 
-- Events dispatched with an undefined ID now get a new ID. Previously only the first was delivered and the rest were reported as duplicates.
-- The REST request limit now counts failed logins and unknown routes. An invalid requestsPerMinute fails at startup. Malformed URLs return the standard error envelope and IDs of up to 128 characters are reachable.
-- Added PROVIDER_REJECTED. The HTTP adapter uses it for redirects and permanent 4xx refusals, which tools no longer retry. Unusable 2xx bodies are INVALID_OUTPUT and blocked private addresses are DESTINATION_DENIED. Update code that expected PROVIDER_ERROR for these cases.
-- The HTTP adapter returns null for an empty 2xx response and rejects blank tokens at configuration time.
+### Fixed
 
-- Added defineKnowledgeProvider and a local example that filters documents by owner.
-- Bound search results to the originally authorized collection. Queries now accept an optional result limit. Blank searches, malformed sources and citation URLs with embedded logins are rejected.
-- Mock knowledge now snapshots and validates fixtures and returns at most 50 matches.
-
-- Keyed retries now reuse a pending review and require the exact approval ID after approval. Event handlers and schedules can pass tool idempotency keys.
-- Tool records include attempt counts. Retries recheck policy and reuse the original input and key within one deadline.
-
-- Separated agent history by interface and added maxHistoryTurns. Previous conversation keys stay unread. See [storage compatibility](docs/storage.md).
-- Validated stored message pairs and discarded prior turns when effective grants change.
-- Prevented tool execution when there is no remaining model iteration for its result.
-
-- Added optional independent approval review, per-request identity snapshots and consistent permission denials for missing callers.
-- Restricted event, history and console errors to recognized framework categories.
-
-- Concurrent stop calls share cleanup. Shutdown can interrupt startup between hooks and waits for pending identity lookups.
-- Rollback reports the original startup error alongside disposal failures.
-
-- Event results preserve handler failures, denials, timeouts and cancellations. Caller cancellation stops subsequent handlers.
-- History links nested work to parent executions, event IDs and pending approvals.
-
-- Module and tool requirements can declare method names. Invalid providers fail during startup with INVALID_CAPABILITY.
-- Registration snapshots module and tool settings so later edits cannot alter another host's permissions or schedule identity.
+- Losing an execution record no longer turns finished work into a failure.
+- Events dispatched with an undefined ID get a new ID. Previously only the first was delivered.
+- An event keeps the failures, denials, timeouts and cancellations of its handlers. Cancelling a dispatch stops the remaining handlers.
+- Search results are checked against the collection that was authorized.
+- A tool no longer runs when no model reply is left to use its result.
+- Earlier chat turns are discarded when the effective permissions change.
+- Event, history and console errors show only recognized codes. A missing caller always gives PERMISSION_DENIED.
+- Concurrent stop calls share one cleanup, and shutdown can interrupt startup between hooks. A failed startup reports its original error together with cleanup failures.
+- The HTTP adapter returns null for an empty 2xx reply and rejects a blank token.
+- Malformed REST URLs return the standard error shape, and IDs of up to 128 characters are reachable.
 
 ## 0.1.0
 
