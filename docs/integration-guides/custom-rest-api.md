@@ -21,11 +21,11 @@ The company remains responsible for its own data. ShellKit authorizes access and
 5. Declare company.revenue with a description, read-only classification and revenue.read permission. The identical capability and permission spelling is a host convention. One checks availability and the other checks access.
 6. The handler calls `ctx.dependencies["revenue.read"].request("today", input, ctx.signal)`. Forward the signal to cancel outstanding work. The output schema accepts integer cents and the expected currency. Reject missing data instead of guessing zero.
 7. Register the module, mock provider and analyst. Only company.revenue appears in allowedTools. Both the profile and caller need tools.execute and revenue.read. The caller also needs agents.invoke and agents.analyst.
-8. Start the runtime and call the tool directly. The example asserts the exact fixture response.
+8. Start the runtime. A guest without revenue.read gets PERMISSION_DENIED and an extra url argument gets INVALID_INPUT. The fixture counts its requests to prove that neither call reached the company. An authorized direct call then returns the exact fixture response.
 9. Invoke the analyst. Its first proposal selects the registered tool and its second turn serializes the actual result. The host compares both values and checks history with executions.read.
 10. The finally block closes the runtime and server. No long-lived port or credential remains.
 
-Expected output includes 12500 cents, USD and three records, one agent and two tool calls. The agent and its nested call share a correlation ID. The direct call is independent.
+Expected output includes 12500 cents, USD and two company requests. History holds five records: a denied call, an invalid call, the direct call, the agent's nested call and the agent turn. The agent and its nested call share a correlation ID. The other calls are independent.
 
 ## Move to your company
 
@@ -55,6 +55,16 @@ This reference client supports a bare HTTPS origin, fixed simple paths, scalar G
 - Every failure has a code that tells you whether trying again can help. See the table below. Reconcile ambiguous writes externally. No webhook is needed for this read. For inbound changes verify the sender before publishing an event.
 - Supply a nonempty token or omit it for an API without authentication. A blank value fails at startup instead of sending requests without credentials.
 - Before going live, compare a known account and date to its existing dashboard, attempt an unauthorized account, simulate expired credentials and confirm history contains no payload. Exercise direct access first and add the agent only after it passes.
+
+## What the adapter can and cannot guarantee
+
+The adapter controls which request leaves your server. It cannot control what the company does with it.
+
+- **Trusted configuration.** baseURL, endpoints and allowPrivate come from your own code. The adapter cannot detect that you allowed the wrong company or an endpoint that does more than its name suggests.
+- **Cancellation and timeouts.** Both close the connection. The company may still finish the work, so an interrupted write has an unknown outcome.
+- **Duplicate writes.** The adapter adds no idempotency header. If the company supports a duplicate key, include it in the endpoint schema and copy ctx.idempotencyKey into the request body. Without that support, do not enable retries on a write.
+- **Network path.** The destination check covers the address ShellKit connects to. It cannot see a proxy, load balancer or redirect inside the company's network.
+- **Returned data.** Removing common secret fields is a safety net. The tool's outputSchema decides what callers and models can see.
 
 ## What each failure means
 

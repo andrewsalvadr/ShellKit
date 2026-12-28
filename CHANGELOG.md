@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added trustedProxies so clients behind a reverse proxy have separate request limits. Inexact CORS origins and other invalid API settings now fail at startup.
+- Closing the API refuses new work immediately instead of after the last open request. Clients have about 30 seconds to send a request.
+- Disconnecting from a chat request cancels the agent turn. Direct tools and events continue.
+- OpenAPI now describes the data of every response and lists all public error codes. Bearer schemes are case-insensitive.
+- The company API example also shows a denied call and rejected input that never reach the company.
+
 - Events dispatched with an undefined ID now get a new ID. Previously only the first was delivered and the rest were reported as duplicates.
 - The REST request limit now counts failed logins and unknown routes. An invalid requestsPerMinute fails at startup. Malformed URLs return the standard error envelope and IDs of up to 128 characters are reachable.
 - Added PROVIDER_REJECTED. The HTTP adapter uses it for redirects and permanent 4xx refusals, which tools no longer retry. Unusable 2xx bodies are INVALID_OUTPUT and blocked private addresses are DESTINATION_DENIED. Update code that expected PROVIDER_ERROR for these cases.

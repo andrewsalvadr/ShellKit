@@ -24,7 +24,7 @@ The temporary project runs the JavaScript quick start, compiles the strict TypeS
 
 1. Run npm start. Expect a greeting without environment configuration.
 2. Run the [module checks](module-matrix.md). Compare the two enabled module lists.
-3. Run the company API example. Expect one agent and two tool records with identical amounts.
+3. Run the company API example. Expect a denied call, an invalid call and two successful reads with identical amounts, but only two company requests.
 4. Run the approvals example. Expect a pending proposal followed by one mock delivery.
 5. Run the [REST example](api-reference.md) with an omitted bearer header. Expect 401.
 

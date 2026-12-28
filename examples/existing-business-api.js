@@ -10,7 +10,9 @@ import { httpService } from "@shellkit/http";
 import { mockAI } from "@shellkit/testing";
 
 const token = randomUUID();
+let companyRequests = 0;
 const server = createServer((req, res) => {
+  companyRequests++;
   if (
     req.headers.authorization !== "Bearer " + token ||
     req.url !== "/revenue?period=today" ||
@@ -94,17 +96,47 @@ try {
       ],
     },
   };
+
+  // ShellKit refuses both calls before the company API is contacted.
+  const guest = { id: "guest", permissions: ["tools.execute"] };
+  await assert.rejects(
+    shell.executeTool("company.revenue", input, { principal: guest }),
+    { code: "PERMISSION_DENIED" },
+  );
+  await assert.rejects(
+    shell.executeTool(
+      "company.revenue",
+      { ...input, url: "https://other.example" },
+      options,
+    ),
+    { code: "INVALID_INPUT" },
+  );
+  assert.equal(companyRequests, 0);
+
   const direct = await shell.executeTool("company.revenue", input, options);
   const reply = await shell.invokeAgent("analyst", "Revenue today?", options);
   assert.deepEqual(direct.output, { cents: 12500, currency: "USD" });
   assert.deepEqual(JSON.parse(reply.text ?? ""), direct.output);
-  assert.equal(shell.history(options.principal).length, 3);
-  console.log(
-    "Mock company",
-    direct.output,
-    reply.text,
-    shell.history(options.principal).map((r) => r.kind),
+  assert.equal(companyRequests, 2);
+
+  // History is newest first. It records outcomes, never amounts or credentials.
+  const history = shell.history(options.principal);
+  assert.deepEqual(
+    history.map(({ kind, status }) => kind + " " + status),
+    [
+      "agent succeeded",
+      "tool succeeded",
+      "tool succeeded",
+      "tool failed",
+      "tool denied",
+    ],
   );
+  assert(!JSON.stringify([direct, reply, history]).includes(token));
+  console.log("Direct call:", direct.output);
+  console.log("Mock agent:", reply.text);
+  console.log("Company requests:", companyRequests);
+  for (const { kind, status, error } of history.reverse())
+    console.log("-", kind, status, error ?? "");
 } finally {
   await shell.stop();
   await new Promise((resolve) => server.close(() => resolve(undefined)));

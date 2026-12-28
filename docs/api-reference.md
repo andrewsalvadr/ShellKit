@@ -1,6 +1,6 @@
 # REST API v1
 
-Generate OpenAPI directly from registered routes with `node scripts/openapi.js > /tmp/shellkit-openapi.json`. No web server starts during export. Schemas describe the shared envelope. Dynamic operation input and output contracts live with their registered tools.
+Generate OpenAPI directly from registered routes with `node scripts/openapi.js > /tmp/shellkit-openapi.json`. No web server starts during export. Every route describes its request, its data and the possible error codes. Tool input, tool output, event data and approval arguments appear as open values because each registered component defines its own contract.
 
 ## Start a local server
 
@@ -26,19 +26,21 @@ Success returns `{correlationId,data}`. Check data.status even on HTTP 200. For 
 
 Every route requires authentication. Each request uses a snapshot of its verified identity. Callers lacking the general tool grant or required agent grants receive 403 even for unknown IDs. See [permission table](permissions.md) for grants. Register matching components before using the full route set.
 
-| Method | Path                           | Request or response                                             |
-| ------ | ------------------------------ | --------------------------------------------------------------- |
-| GET    | /health                        | Lifecycle state                                                 |
-| GET    | /modules                       | Enabled module IDs                                              |
-| GET    | /agents                        | Profile IDs                                                     |
-| GET    | /tools                         | Operation IDs                                                   |
-| POST   | /events                        | id, type, data and optional integer version                     |
-| POST   | /agents/:agentId/chat          | message, optional conversationId, approvalId and idempotencyKey |
-| POST   | /tools/:toolId/execute         | input, optional approvalId and idempotencyKey                   |
-| GET    | /executions                    | offset defaults to 0, limit defaults to 25 and max is 100       |
-| GET    | /executions/:executionId       | One retained record                                             |
-| GET    | /approvals                     | Sanitized review items                                          |
-| POST   | /approvals/:approvalId/resolve | decision of approve or reject                                   |
+| Method | Path                           | Request or response                                                  |
+| ------ | ------------------------------ | -------------------------------------------------------------------- |
+| GET    | /health                        | Lifecycle state                                                      |
+| GET    | /modules                       | Enabled module IDs                                                   |
+| GET    | /agents                        | Profile IDs                                                          |
+| GET    | /tools                         | Operation IDs                                                        |
+| POST   | /events                        | id, type, data and optional integer version                          |
+| POST   | /agents/:agentId/chat          | message, optional conversationId, approvalId and idempotencyKey      |
+| POST   | /tools/:toolId/execute         | input, optional approvalId and idempotencyKey                        |
+| GET    | /executions                    | Newest first. offset defaults to 0, limit defaults to 25, max is 100 |
+| GET    | /executions/:executionId       | One retained record                                                  |
+| GET    | /approvals                     | Sanitized review items                                               |
+| POST   | /approvals/:approvalId/resolve | decision of approve or reject                                        |
+
+New executions shift later pages because offsets count from the newest record. Compare execution IDs when reading several pages. A page shorter than its limit is the last one.
 
 The chat endpoint accepts conversationId and fixes conversationScope to `rest` on the server. Sending a scope in the body fails validation. A concurrent request to the same remembered thread returns 409. Omit conversationId for a stateless turn.
 
@@ -77,6 +79,31 @@ with urllib.request.urlopen(request, timeout=5) as response:
 
 ## Application integration
 
-Use [the server host](../examples/api.js) as the composition root. createApi requires authenticate(header) returning a principal or undefined. The development bearer map has no rotation or expiration. Replace it for deployment. Default CORS grants no cross-origin access. Pass exact trusted origins in origins. Request bodies are limited to 64 KiB. Each IP address can send 60 requests per minute by default. The limit is checked before authentication, so failed logins and unknown routes count too. Set requestsPerMinute to a positive integer to change it. Behind a reverse proxy every client currently appears as the proxy's address and shares one limit, so enforce per-client limits at the proxy. Use explicit loopback binding, a trusted TLS edge and appropriate per-user limits. Calling app.close() also stops the attached runtime.
+Use [the server host](../examples/api.js) as the composition root. createApi requires authenticate(header) returning a principal or undefined. The development bearer map has no rotation or expiration. Replace it for deployment. Default CORS grants no cross-origin access. Pass exact trusted origins in origins. Request bodies are limited to 64 KiB. Each IP address can send 60 requests per minute by default. The limit is checked before authentication, so failed logins and unknown routes count too. Set requestsPerMinute to a positive integer to change it. Use explicit loopback binding, a trusted TLS edge and appropriate per-user limits.
+
+### API settings
+
+Invalid settings fail with INVALID_CONFIGURATION before a server exists.
+
+| Setting           | Default  | Meaning                                                                                                |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| authenticate      | Required | Receives the Authorization header and returns a verified principal or undefined                        |
+| origins           | []       | Exact browser origins such as https://app.example.org, without a trailing slash. Wildcards are refused |
+| requestsPerMinute | 60       | Positive integer limit per client address                                                              |
+| trustedProxies    | []       | IP addresses or CIDR ranges of your own reverse proxies                                                |
+
+Behind a reverse proxy, every client appears to come from the proxy and shares one limit until you list that proxy in trustedProxies. ShellKit then reads the client address from X-Forwarded-For. The proxy must append the real client address to that header. List only proxies you operate, because anyone else could forge the header. Requests from unlisted addresses are always limited by their own address.
+
+Malformed URLs are refused before the limit is counted. The counters live in memory, so they reset on restart and are not shared between processes.
+
+### Slow and disconnected clients
+
+A client has about 30 seconds to finish sending a request. Node checks this periodically, so a slow connection can last up to a minute. Handler time is controlled separately by each tool's timeoutMs and each agent's limits.timeoutMs.
+
+If a chat client disconnects, ShellKit cancels the agent turn so no more model calls are made. A tool already running inside that turn receives the cancellation signal. Check the provider's records if it was performing a write. Direct tool calls and events keep running after a disconnect. Stopping a write halfway would leave its result unknown, and an interrupted event could not be redelivered because its ID is already claimed.
+
+### Shutdown
+
+Call `await app.close()`. ShellKit refuses new work immediately with HTTP 503 and NOT_RUNNING, finishes admitted requests, sends their replies and then stops the attached runtime. Cleanup failures reject the close promise.
 
 See [n8n HTTP Request](integration-guides/n8n.md) and [Next.js](channels.md). PHP and other clients use the same JSON and bearer contract. The events route is for authenticated publishers. Verify external webhook signatures and replay protection separately before dispatching a trusted event.
